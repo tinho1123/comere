@@ -2,6 +2,7 @@
 
 namespace App\Services\Retail;
 
+use App\Models\CashMovement;
 use App\Models\CashRegisterSession;
 use App\Models\Company;
 use App\Models\Order;
@@ -68,14 +69,71 @@ class CashRegisterService
         }
 
         $opening = (float) $session->opening_amount;
+        $movements = CashMovement::where('company_id', $session->company_id)
+            ->where('cash_register_session_id', $session->id)
+            ->selectRaw('type, SUM(amount) as total')
+            ->groupBy('type')
+            ->pluck('total', 'type');
+        $supplies = round((float) ($movements[CashMovement::TYPE_SUPPLY] ?? 0), 2);
+        $withdrawals = round((float) ($movements[CashMovement::TYPE_WITHDRAWAL] ?? 0), 2);
 
         return [
             'opening_amount' => $opening,
+            'supplies_amount' => $supplies,
+            'withdrawals_amount' => $withdrawals,
             'totals_by_payment_method' => $totals,
             'sales_total' => round(array_sum($totals), 2),
             'sales_count' => $orderIds->count(),
-            'expected_cash_amount' => round($opening + $totals[Order::PAYMENT_CASH], 2),
+            'cancelled_count' => Order::where('company_id', $session->company_id)
+                ->where('cash_register_session_id', $session->id)
+                ->where('status', Order::STATUS_CANCELLED)
+                ->count(),
+            // Dinheiro na gaveta = troco inicial + vendas em dinheiro (sem troco) + suprimentos − sangrias.
+            'expected_cash_amount' => round($opening + $totals[Order::PAYMENT_CASH] + $supplies - $withdrawals, 2),
         ];
+    }
+
+    /**
+     * Sangria (retira dinheiro da gaveta) ou suprimento (reforço de troco).
+     */
+    public function addMovement(CashRegisterSession $session, User $user, string $type, float $amount, ?string $reason = null): CashMovement
+    {
+        if (! $session->isOpen()) {
+            throw ValidationException::withMessages(['register' => 'O caixa está fechado.']);
+        }
+
+        if (! array_key_exists($type, CashMovement::typeLabels())) {
+            throw ValidationException::withMessages(['type' => 'Movimento inválido.']);
+        }
+
+        $amount = round($amount, 2);
+
+        if ($amount <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Informe um valor maior que zero.']);
+        }
+
+        return DB::transaction(function () use ($session, $user, $type, $amount, $reason) {
+            CashRegisterSession::whereKey($session->id)->lockForUpdate()->first();
+
+            if ($type === CashMovement::TYPE_WITHDRAWAL) {
+                $available = $this->summary($session)['expected_cash_amount'];
+
+                if ($amount > $available + 0.001) {
+                    throw ValidationException::withMessages([
+                        'amount' => 'Sangria maior que o dinheiro na gaveta (R$ '.number_format($available, 2, ',', '.').').',
+                    ]);
+                }
+            }
+
+            return CashMovement::create([
+                'company_id' => $session->company_id,
+                'cash_register_session_id' => $session->id,
+                'user_id' => $user->id,
+                'type' => $type,
+                'amount' => $amount,
+                'reason' => $reason ? mb_substr(trim($reason), 0, 255) : null,
+            ]);
+        });
     }
 
     public function close(CashRegisterSession $session, float $countedCash, ?string $notes = null): CashRegisterSession
@@ -93,6 +151,8 @@ class CashRegisterService
         $session->update([
             'status' => CashRegisterSession::STATUS_CLOSED,
             'expected_cash_amount' => $summary['expected_cash_amount'],
+            'supplies_amount' => $summary['supplies_amount'],
+            'withdrawals_amount' => $summary['withdrawals_amount'],
             'counted_cash_amount' => round($countedCash, 2),
             'difference_amount' => round($countedCash - $summary['expected_cash_amount'], 2),
             'totals_by_payment_method' => $summary['totals_by_payment_method'],

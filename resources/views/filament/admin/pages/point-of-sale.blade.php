@@ -11,6 +11,8 @@
             'clients' => route('admin.pos.clients', $tenant->uuid),
             'open' => route('admin.pos.register.open', $tenant->uuid),
             'close' => route('admin.pos.register.close', $tenant->uuid),
+            'movement' => route('admin.pos.register.movement', $tenant->uuid),
+            'cancel' => route('admin.pos.cancel', $tenant->uuid),
             'sell' => route('admin.pos.sell', $tenant->uuid),
         ],
     ];
@@ -160,6 +162,9 @@
                 theme: (() => { try { return localStorage.getItem('comere_pos_theme'); } catch (e) { return null; } })()
                     || (document.documentElement.classList.contains('dark') ? 'dark' : 'light'),
                 _returnTo: null,
+                movType: null,
+                movAmount: null,
+                cancelNumber: null,
                 _qty: null,
 
                 async init() {
@@ -235,6 +240,10 @@
                         confirmCancel: 'Cancelar a venda inteira?',
                         menu: 'Menu do caixa',
                         close: 'Dinheiro contado na gaveta',
+                        movAmount: 'Valor ' + (this.movType === 'sangria' ? 'da sangria (retirada da gaveta)' : 'do suprimento (reforço de troco)'),
+                        movReason: 'Motivo ' + (this.movType === 'sangria' ? 'da sangria' : 'do suprimento') + ' (opcional)',
+                        cancelSale: 'Número da venda a cancelar',
+                        cancelSaleReason: 'Motivo do cancelamento da venda #' + this.cancelNumber,
                     }[this.mode];
                 },
                 get hint() {
@@ -249,14 +258,18 @@
                         pay: 'Tecle o número da forma  ·  Backspace tira o último pagamento  ·  Esc volta aos itens',
                         payAmount: 'Enter sem valor = ' + this.money(Math.max(this.remaining, 0)) + '  ·  Esc volta',
                         confirmCancel: 'Enter = SIM, cancelar  ·  Esc = NÃO, continuar a venda',
-                        menu: '1 Fechar caixa  ·  2 Reimprimir último cupom  ·  3 Sair do PDV  ·  4 Tema claro/escuro  ·  Esc volta',
+                        menu: '1 Fechar caixa  ·  2 Sangria  ·  3 Suprimento  ·  4 Cancelar venda finalizada  ·  5 Reimprimir cupom  ·  6 Tema  ·  7 Sair  ·  Esc volta',
+                        movAmount: 'Dinheiro na gaveta agora: ' + this.money(this.register?.expected_cash_amount) + '  ·  Esc volta',
+                        movReason: 'Ex.: depósito no banco, cofre, troco do dia  ·  Enter registra  ·  Esc volta',
+                        cancelSale: (this.lastSale ? 'Enter sem número = última venda (#' + this.lastSale.number + ')  ·  ' : '') + 'Só vendas deste caixa  ·  Esc volta',
+                        cancelSaleReason: 'Obrigatório  ·  o estoque volta e o fiado é desfeito  ·  Esc volta',
                         close: 'Esperado: ' + this.money(this.register?.expected_cash_amount) + '  ·  Enter fecha  ·  Esc volta',
                     }[this.mode];
                 },
                 get placeholder() {
                     if (this.mode === 'payAmount') return this.money(Math.max(this.remaining, 0));
                     if (this.mode === 'confirmCancel') return 'Enter = SIM  ·  Esc = NÃO';
-                    if (this.mode === 'menu') return '1 · 2 · 3 · 4';
+                    if (this.mode === 'menu') return '1 a 7';
                     if (this.mode === 'pay') return this.methods.map((m, i) => (i + 1) + ' ' + m.label.replace('Cartão de ', '')).join('  ·  ');
                     return '';
                 },
@@ -328,10 +341,13 @@
                     }
                     if (this.mode === 'menu') {
                         e.preventDefault();
-                        if (k === '1') { if (this.register) this.go('close'); else this.go('open'); }
-                        if (k === '2') { this.reprint(); this.go('sale'); }
-                        if (k === '3') window.location.href = this.config.exitUrl;
-                        if (k === '4') { this.toggleTheme(); this.go('sale'); }
+                        const needsOpen = () => { if (!this.register) { this.say('O caixa está fechado.', 'err'); this.go('open'); return true; } return false; };
+                        if (k === '1') { if (!needsOpen()) this.go('close'); }
+                        if (k === '2' || k === '3') { if (!needsOpen()) { this.movType = k === '2' ? 'sangria' : 'suprimento'; this.go('movAmount'); } }
+                        if (k === '4') { if (!needsOpen()) this.go('cancelSale'); }
+                        if (k === '5') { this.reprint(); this.go('sale'); }
+                        if (k === '6') { this.toggleTheme(); this.go('sale'); }
+                        if (k === '7') window.location.href = this.config.exitUrl;
                         if (k === 'Escape') this.go('sale');
                         return;
                     }
@@ -389,6 +405,19 @@
                         case 'client': return this.pickClient(raw);
                         case 'payAmount': return this.addPayment(raw);
                         case 'close': return this.closeRegister(raw);
+                        case 'movAmount': {
+                            const v = this.num(raw);
+                            if (!v || v <= 0) { this.say('Informe um valor.', 'err'); return; }
+                            if (this.movType === 'sangria' && v > (this.register?.expected_cash_amount || 0) + 0.001) { this.say('Sangria maior que o dinheiro na gaveta.', 'err'); this.input = ''; return; }
+                            this.movAmount = v; this.go('movReason'); return;
+                        }
+                        case 'movReason': return this.saveMovement(raw);
+                        case 'cancelSale': {
+                            const n = raw ? parseInt(raw.replace('#', ''), 10) : this.lastSale?.number;
+                            if (!n) { this.say('Informe o número da venda (aparece no cupom).', 'err'); return; }
+                            this.cancelNumber = n; this.go('cancelSaleReason'); return;
+                        }
+                        case 'cancelSaleReason': return this.cancelSale(raw);
                     }
                 },
 
@@ -534,6 +563,25 @@
                 },
 
                 // ---------- caixa ----------
+                async saveMovement(reason) {
+                    this.busy = true;
+                    try {
+                        const res = await this.request(this.config.urls.movement, { method: 'POST', body: JSON.stringify({ type: this.movType, amount: this.movAmount, reason: reason || null }) });
+                        this.register = res.data.register; this.go('sale');
+                        this.say(res.message + ' ' + this.money(this.movAmount) + '. Gaveta: ' + this.money(this.register.expected_cash_amount) + '.', 'ok');
+                    } catch (e) { this.say(e.message, 'err'); this.go('movAmount'); }
+                    finally { this.busy = false; this.focus(); }
+                },
+                async cancelSale(reason) {
+                    if (reason.length < 3) { this.say('Informe o motivo do cancelamento.', 'err'); return; }
+                    this.busy = true;
+                    try {
+                        const res = await this.request(this.config.urls.cancel, { method: 'POST', body: JSON.stringify({ number: this.cancelNumber, reason }) });
+                        this.register = res.data.register; this.go('sale');
+                        this.say(res.message + ' Estoque devolvido. Devolva ' + this.money(res.data.order.total_amount) + ' ao cliente, se ele pagou.', 'ok');
+                    } catch (e) { this.say(e.message, 'err'); this.go('cancelSale'); }
+                    finally { this.busy = false; this.focus(); }
+                },
                 async openRegister(raw) {
                     const amount = raw === '' ? 0 : this.num(raw);
                     if (amount === null) { this.say('Valor inválido.', 'err'); return; }
@@ -650,7 +698,9 @@
                             <template x-for="m in methods" :key="m.key">
                                 <div class="pos-info"><span x-text="m.label"></span><b x-text="money(register.totals_by_payment_method?.[m.key])"></b></div>
                             </template>
-                            <div class="pos-info"><span>Vendas</span><b x-text="register.sales_count"></b></div>
+                            <div class="pos-info" x-show="register.supplies_amount > 0"><span>Suprimentos</span><b x-text="'+ ' + money(register.supplies_amount)"></b></div>
+                            <div class="pos-info" x-show="register.withdrawals_amount > 0"><span>Sangrias</span><b x-text="'− ' + money(register.withdrawals_amount)"></b></div>
+                            <div class="pos-info"><span>Vendas</span><b x-text="register.sales_count + (register.cancelled_count ? ' (' + register.cancelled_count + ' cancelada' + (register.cancelled_count > 1 ? 's' : '') + ')' : '')"></b></div>
                             <div class="pos-big due" style="margin-top:10px"><span>Esperado na gaveta</span><b x-text="money(register.expected_cash_amount)"></b></div>
                         </div>
                     </template>
@@ -676,7 +726,7 @@
             </aside>
         </div>
 
-        <footer class="pos-cmd" :class="{ pay: mode === 'pay' || mode === 'payAmount', warn: mode === 'confirmCancel' || mode === 'cancelItem' }">
+        <footer class="pos-cmd" :class="{ pay: mode === 'pay' || mode === 'payAmount', warn: ['confirmCancel', 'cancelItem', 'cancelSale', 'cancelSaleReason'].includes(mode) }">
             <div class="pos-results" x-show="results.length && (mode === 'search' || mode === 'client')">
                 <template x-for="(r, i) in results" :key="r.uuid">
                     <div :class="{ on: i === active }">
@@ -734,7 +784,7 @@
                     <div class="pos-key"><span class="pos-kbd">F6</span>Desconto (valor ou 10%)</div>
                     <div class="pos-key"><span class="pos-kbd">F7</span>Reimprime o último cupom</div>
                     <div class="pos-key"><span class="pos-kbd">F8</span>Identifica o cliente (fiado)</div>
-                    <div class="pos-key"><span class="pos-kbd">F9</span>Menu: fechar caixa, tema, sair</div>
+                    <div class="pos-key"><span class="pos-kbd">F9</span>Menu: fechar caixa, sangria, suprimento, cancelar venda, tema</div>
                     <div class="pos-key"><span class="pos-kbd">F10 +</span>Vai para o pagamento</div>
                     <div class="pos-key"><span class="pos-kbd">1–5</span>No pagamento: escolhe a forma</div>
                     <div class="pos-key"><span class="pos-kbd">Bksp</span>No pagamento: tira o último</div>

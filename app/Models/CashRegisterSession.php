@@ -23,6 +23,8 @@ class CashRegisterSession extends Model
         'user_id',
         'status',
         'opening_amount',
+        'supplies_amount',
+        'withdrawals_amount',
         'expected_cash_amount',
         'counted_cash_amount',
         'difference_amount',
@@ -35,6 +37,8 @@ class CashRegisterSession extends Model
 
     protected $casts = [
         'opening_amount' => 'decimal:2',
+        'supplies_amount' => 'decimal:2',
+        'withdrawals_amount' => 'decimal:2',
         'expected_cash_amount' => 'decimal:2',
         'counted_cash_amount' => 'decimal:2',
         'difference_amount' => 'decimal:2',
@@ -70,6 +74,11 @@ class CashRegisterSession extends Model
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    public function movements(): HasMany
+    {
+        return $this->hasMany(CashMovement::class);
     }
 
     public function isOpen(): bool
