@@ -49,7 +49,21 @@ Dica: abra o PDV em tela cheia (F11 do navegador, ou atalho do Chrome com `--kio
 
 ## Fora deste módulo (por enquanto)
 
-NFC-e (#94), produtos por peso/balança (#93), Pix QR dinâmico/TEF (#95), entrada por XML (#96), validade/lotes (#97).
+Produtos por peso/balança (#93), Pix QR dinâmico/TEF (#95), validade/lotes (#97).
+
+# Entrada de mercadoria por XML da NF-e (#96)
+
+**Estoque › Entrada por XML** (para qualquer loja, não só Varejo).
+
+1. **Importar XML da nota**: o arquivo `.xml` que o fornecedor manda (aceita `<nfeProc>` ou `<NFe>`, modelo 55). O fornecedor é achado pelo CNPJ, ou criado. A nota fica como rascunho e o XML é guardado em `storage/app/nfe-entrada/{empresa}/{chave}.xml`.
+2. **Conferir**: cada item já vem vinculado quando possível, nesta ordem:
+   1. o vínculo usado da última vez com o mesmo fornecedor e o mesmo código (`supplier_product_links`);
+   2. o EAN da unidade (`cEANTrib`);
+   3. o EAN da embalagem (`cEAN`).
+   Unidades por embalagem vêm de `qTrib ÷ qCom`: "2 CX" com "12 UN" tributáveis dá 6 por caixa. Item sem vínculo vira "Criar produto novo", que pede preço de venda (o sistema sugere custo + 30%).
+3. **Dar entrada no estoque**: soma as unidades, atualiza o custo (último custo ou custo médio), cria os produtos novos, lembra os vínculos e marca como recebido o pedido ao fornecedor em aberto daquele produto (sem somar o estoque de novo).
+
+O custo de cada unidade inclui produto − desconto + frete, seguro, outras despesas, IPI e ICMS-ST, rateados pela quantidade. A mesma nota (chave de acesso) não entra duas vezes. O XML é lido sem DTD nem acesso à rede.
 
 ## NFC-e (nota fiscal do consumidor)
 

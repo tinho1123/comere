@@ -78,6 +78,11 @@ class Company extends Model
         return $this->hasMany(FiscalDocument::class);
     }
 
+    public function purchaseInvoices(): HasMany
+    {
+        return $this->hasMany(PurchaseInvoice::class);
+    }
+
     public function cashRegisterSessions(): HasMany
     {
         return $this->hasMany(CashRegisterSession::class);
