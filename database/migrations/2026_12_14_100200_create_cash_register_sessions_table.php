@@ -15,8 +15,6 @@ return new class extends Migration
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->string('status', 20)->default('open');
             $table->decimal('opening_amount', 10, 2)->default(0);
-            $table->decimal('supplies_amount', 10, 2)->default(0);
-            $table->decimal('withdrawals_amount', 10, 2)->default(0);
             $table->decimal('expected_cash_amount', 10, 2)->nullable();
             $table->decimal('counted_cash_amount', 10, 2)->nullable();
             $table->decimal('difference_amount', 10, 2)->nullable();
@@ -35,7 +33,6 @@ return new class extends Migration
                 ->constrained('cash_register_sessions')->nullOnDelete();
             $table->decimal('received_amount', 10, 2)->nullable()->after('total_amount');
             $table->decimal('change_amount', 10, 2)->nullable()->after('received_amount');
-            $table->string('cancellation_reason', 255)->nullable()->after('cancelled_at');
         });
     }
 
@@ -43,7 +40,7 @@ return new class extends Migration
     {
         Schema::table('orders', function (Blueprint $table) {
             $table->dropConstrainedForeignId('cash_register_session_id');
-            $table->dropColumn(['received_amount', 'change_amount', 'cancellation_reason']);
+            $table->dropColumn(['received_amount', 'change_amount']);
         });
 
         Schema::dropIfExists('cash_register_sessions');
