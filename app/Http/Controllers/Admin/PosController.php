@@ -1,0 +1,239 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\CashRegisterSession;
+use App\Models\Client;
+use App\Models\Company;
+use App\Models\FavoredTransaction;
+use App\Models\Order;
+use App\Models\Product;
+use App\Rules\Barcode;
+use App\Services\Retail\CashRegisterService;
+use App\Services\Retail\PosSaleService;
+use App\Services\Retail\ProductCsvImporter;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+/**
+ * Endpoints JSON da Frente de Caixa (PDV) do módulo Varejo.
+ * Consumidos por resources/views/filament/admin/pages/point-of-sale.blade.php.
+ */
+class PosController extends Controller
+{
+    public function __construct(
+        private CashRegisterService $registers,
+        private PosSaleService $sales,
+    ) {}
+
+    public function state(Request $request, Company $company): JsonResponse
+    {
+        $this->authorizeRetail($company);
+
+        $register = $this->registers->currentFor($company, $request->user());
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'register' => $register ? $this->formatRegister($register) : null,
+                'settings' => $company->retailSettings()->toArray(),
+                // Ordem pensada para o balcão: as formas mais usadas primeiro.
+                'payment_methods' => collect([Order::PAYMENT_CASH, Order::PAYMENT_PIX, Order::PAYMENT_DEBIT, Order::PAYMENT_CREDIT, PosSaleService::PAYMENT_FAVORED])
+                    ->reject(fn ($key) => $key === PosSaleService::PAYMENT_FAVORED && ! $company->retailSettings()->bool('allow_favored'))
+                    ->map(fn ($key) => ['key' => $key, 'label' => Order::paymentOptions()[$key]])
+                    ->values(),
+            ],
+        ]);
+    }
+
+    /**
+     * Busca para o campo do PDV: código de barras exato primeiro (leitor),
+     * depois nome. Só produtos ativos da própria loja.
+     */
+    public function products(Request $request, Company $company): JsonResponse
+    {
+        $this->authorizeRetail($company);
+
+        $term = trim((string) $request->query('q', ''));
+
+        if ($term === '') {
+            return response()->json(['success' => true, 'data' => [], 'exact' => false]);
+        }
+
+        $byBarcode = Product::findByBarcode($company->id, $term);
+
+        if ($byBarcode && $byBarcode->active) {
+            return response()->json(['success' => true, 'data' => [$this->formatProduct($byBarcode)], 'exact' => true]);
+        }
+
+        $products = Product::where('company_id', $company->id)
+            ->where('active', true)
+            ->where(function ($q) use ($term) {
+                $q->where('name', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%')
+                    ->orWhere('barcode', 'like', str_replace(['%', '_'], ['\%', '\_'], $term).'%');
+            })
+            ->orderBy('name')
+            ->limit(12)
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $products->map(fn (Product $p) => $this->formatProduct($p))->values(),
+            'exact' => false,
+        ]);
+    }
+
+    public function clients(Request $request, Company $company): JsonResponse
+    {
+        $this->authorizeRetail($company);
+
+        $term = trim((string) $request->query('q', ''));
+
+        $clients = Client::whereHas('companies', fn ($q) => $q->where('companies.id', $company->id))
+            ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%'))
+            ->orderBy('name')
+            ->limit(10)
+            ->get(['uuid', 'name', 'phone']);
+
+        return response()->json(['success' => true, 'data' => $clients]);
+    }
+
+    public function openRegister(Request $request, Company $company): JsonResponse
+    {
+        $this->authorizeRetail($company);
+
+        $data = $request->validate(['opening_amount' => ['required', 'numeric', 'min:0', 'max:1000000']]);
+
+        $register = $this->registers->open($company, $request->user(), (float) $data['opening_amount']);
+
+        return response()->json(['success' => true, 'data' => $this->formatRegister($register), 'message' => 'Caixa aberto.'], 201);
+    }
+
+    public function closeRegister(Request $request, Company $company): JsonResponse
+    {
+        $this->authorizeRetail($company);
+
+        $data = $request->validate([
+            'counted_cash_amount' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $register = $this->registers->currentFor($company, $request->user());
+        abort_unless($register, 422, 'Nenhum caixa aberto.');
+
+        $closed = $this->registers->close($register, (float) $data['counted_cash_amount'], $data['notes'] ?? null);
+
+        return response()->json(['success' => true, 'data' => $this->formatRegister($closed), 'message' => 'Caixa fechado.']);
+    }
+
+    public function sell(Request $request, Company $company): JsonResponse
+    {
+        $this->authorizeRetail($company);
+
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:300'],
+            'items.*.product' => ['required', 'string'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:9999'],
+            'payment_method' => ['required', 'string'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0'],
+            'received_amount' => ['nullable', 'numeric', 'min:0'],
+            'client' => ['nullable', 'string'],
+            'client_name' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        try {
+            $order = $this->sales->sell($company, $request->user(), $data);
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            Log::error('Falha ao registrar venda no PDV', ['message' => $e->getMessage(), 'company_id' => $company->id]);
+
+            return response()->json(['success' => false, 'message' => 'Não foi possível registrar a venda. Tente de novo.'], 500);
+        }
+
+        $register = $this->registers->currentFor($company, $request->user());
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Venda registrada.',
+            'data' => [
+                'order' => [
+                    'uuid' => $order->uuid,
+                    'number' => $order->id,
+                    'total_amount' => (float) $order->total_amount,
+                    'change_amount' => $order->change_amount !== null ? (float) $order->change_amount : null,
+                    'payment_method' => $order->payment_method,
+                    'receipt_url' => route('admin.pos.receipt', ['company' => $company->uuid, 'order' => $order->uuid]),
+                ],
+                'register' => $register ? $this->formatRegister($register) : null,
+            ],
+        ], 201);
+    }
+
+    public function receipt(Company $company, Order $order): View
+    {
+        $this->authorizeRetail($company);
+        abort_unless($order->company_id === $company->id, 404);
+
+        return view('retail.receipt', [
+            'company' => $company,
+            'order' => $order->load('items', 'client'),
+            'settings' => $company->retailSettings(),
+            'paymentLabel' => Order::paymentOptions()[$order->payment_method] ?? $order->payment_method,
+            'favoredClientName' => FavoredTransaction::where('company_id', $company->id)->where('order_id', $order->id)->value('client_name'),
+        ]);
+    }
+
+    public function csvTemplate(): Response
+    {
+        return response(ProductCsvImporter::templateCsv(), 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="modelo-produtos.csv"',
+        ]);
+    }
+
+    private function authorizeRetail(Company $company): void
+    {
+        abort_unless(auth()->user()?->canAccessTenant($company), 403);
+        abort_unless($company->isRetail(), 403, 'O módulo Varejo não está ativo para esta loja.');
+    }
+
+    private function formatProduct(Product $product): array
+    {
+        return [
+            'uuid' => $product->uuid,
+            'name' => $product->name,
+            'barcode' => $product->barcode,
+            'price' => $product->salePrice(),
+            'favored_price' => $product->favored_price !== null && (float) $product->favored_price > 0 ? (float) $product->favored_price : null,
+            'stock' => (int) $product->quantity,
+            'image_url' => $product->image ? asset('storage/'.$product->image) : null,
+            'barcode_is_gtin' => $product->barcode ? Barcode::looksLikeGtin($product->barcode) : false,
+        ];
+    }
+
+    private function formatRegister(CashRegisterSession $register): array
+    {
+        $summary = $register->isOpen() ? $this->registers->summary($register) : [
+            'opening_amount' => (float) $register->opening_amount,
+            'totals_by_payment_method' => $register->totals_by_payment_method ?? [],
+            'sales_total' => round(array_sum($register->totals_by_payment_method ?? []), 2),
+            'sales_count' => $register->sales_count,
+            'expected_cash_amount' => (float) $register->expected_cash_amount,
+        ];
+
+        return array_merge($summary, [
+            'uuid' => $register->uuid,
+            'status' => $register->status,
+            'opened_at' => $register->opened_at?->toIso8601String(),
+            'closed_at' => $register->closed_at?->toIso8601String(),
+            'counted_cash_amount' => $register->counted_cash_amount !== null ? (float) $register->counted_cash_amount : null,
+            'difference_amount' => $register->difference_amount !== null ? (float) $register->difference_amount : null,
+        ]);
+    }
+}

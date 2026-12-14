@@ -12,6 +12,7 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -42,6 +43,16 @@ class TableResource extends Resource
     public static function getNavigationGroup(): ?string
     {
         return 'Mesas';
+    }
+
+    /**
+     * Loja do módulo Varejo (mercadinho) pode esconder as mesas do menu.
+     */
+    public static function shouldRegisterNavigation(): bool
+    {
+        $tenant = Filament::getTenant();
+
+        return ! ($tenant?->isRetail() && $tenant->retailSettings()->bool('hide_restaurant_modules'));
     }
 
     protected static function pendingItemsCount(): int
