@@ -77,6 +77,7 @@ class Order extends Model
         'shipped_at',
         'delivered_at',
         'cancelled_at',
+        'cancellation_reason',
         'delivery_zip',
         'delivery_street',
         'delivery_number',

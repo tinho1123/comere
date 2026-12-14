@@ -69,9 +69,9 @@ class SalesReportService
         $orders = Order::query()
             ->where('company_id', $company->id)
             ->where('status', Order::STATUS_DELIVERED)
-            ->whereIn('payment_method', self::METHODS)
             ->whereBetween('delivered_at', [$period['start'], $period['end']])
-            ->get(['payment_method', 'total_amount', 'delivered_at', 'channel']);
+            ->with('payments:id,order_id,method,amount')
+            ->get(['id', 'payment_method', 'total_amount', 'delivered_at', 'channel']);
 
         $totals = array_fill_keys(self::METHODS, 0.0);
         $counts = array_fill_keys(self::METHODS, 0);
@@ -83,18 +83,21 @@ class SalesReportService
         $groupFormat = $periodType === 'year' ? 'Y-m' : 'Y-m-d';
 
         foreach ($orders as $order) {
-            $method = $order->payment_method;
-            $amount = (float) $order->total_amount;
-
-            $totals[$method] += $amount;
-            $counts[$method]++;
-
             $channel = $order->channel === Order::CHANNEL_ONLINE ? Order::CHANNEL_ONLINE : Order::CHANNEL_PRESENTIAL;
-            $channelTotals[$channel][$method] += $amount;
-
             $periodKey = $order->delivered_at->format($groupFormat);
-            $breakdown[$periodKey] ??= array_fill_keys(self::METHODS, 0.0);
-            $breakdown[$periodKey][$method] += $amount;
+
+            foreach ($this->amountsByMethod($order) as $method => $amount) {
+                if (! in_array($method, self::METHODS, true)) {
+                    continue;
+                }
+
+                $totals[$method] += $amount;
+                $counts[$method]++;
+                $channelTotals[$channel][$method] += $amount;
+
+                $breakdown[$periodKey] ??= array_fill_keys(self::METHODS, 0.0);
+                $breakdown[$periodKey][$method] += $amount;
+            }
         }
 
         ksort($breakdown);
@@ -114,6 +117,24 @@ class SalesReportService
             'channelTotals' => $channelTotals,
             'breakdown' => collect($breakdown),
         ];
+    }
+
+    /**
+     * Quanto da venda entrou em cada forma de pagamento. Vendas do PDV
+     * podem ser divididas (order_payments); as demais têm uma forma só.
+     *
+     * @return array<string, float>
+     */
+    private function amountsByMethod(Order $order): array
+    {
+        if ($order->payments->isNotEmpty()) {
+            return $order->payments
+                ->groupBy('method')
+                ->map(fn ($payments) => (float) $payments->sum('amount'))
+                ->all();
+        }
+
+        return $order->payment_method ? [$order->payment_method => (float) $order->total_amount] : [];
     }
 
     /**
