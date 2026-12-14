@@ -29,9 +29,11 @@ Funciona como os PDVs de supermercado: uma **linha de comando** sempre focada, c
 | `F6` | Desconto na venda (`5`, `5,50` ou `10%`) |
 | `F7` | Reimprime o último cupom |
 | `F8` | Identifica o cliente (fiado) |
-| `F9` | Menu: 1 fechar caixa · 2 reimprimir · 3 sair |
+| `F9` | Menu: 1 fechar caixa · 2 reimprimir · 3 sair · 4 tema claro/escuro |
 | `F10` ou `+` | Pagamento: `1`–`5` escolhe a forma, Enter sem valor = o que falta, `Backspace` tira o último pagamento. Fecha sozinho quando o total é coberto |
 | `F1` | Ajuda |
+
+**Tema claro e escuro:** o PDV abre no tema do painel e pode ser trocado em `F9` › `4`. A escolha fica salva no computador do caixa.
 
 Dica: abra o PDV em tela cheia (F11 do navegador, ou atalho do Chrome com `--kiosk`).
 

@@ -22,94 +22,104 @@
          Como no Painel de Pedidos, o CSS é escopado em .pos-* (o Tailwind cru
          não existe no CSS compilado do Filament). --}}
     <style>
-        .pos { position: fixed; inset: 0; z-index: 1000; display: grid; grid-template-rows: auto 1fr auto; background: #0b0b0e; color: #f4f4f5; font-family: inherit; }
+        .pos { --bg:#0b0b0e;--panel:#111115;--card:#121217;--list:#0f0f13;--modal:#15151a;--chip:#16161b;--row-line:#18181d;--line:#1e1e24;--line2:#202027;--select:#1f2a26;--kbd:#26262e;--line3:#2a2a32;--kbd-edge:#3a3a44;--placeholder:#3f3f46;--faint:#52525b;--dim:#6b6b76;--dim2:#71717a;--muted:#8b8b96;--muted2:#a1a1aa;--text2:#d4d4d8;--text1:#e4e4e7;--text:#f4f4f5;--strong:#fff;--green:#34d399;--green2:#6ee7b7;--green3:#a7f3d0;--blue:#93c5fd;--amber:#fcd34d;--red:#fda4af;--red2:#fecdd3;--red3:#fb7185; position: fixed; inset: 0; z-index: 1000; display: grid; grid-template-rows: auto 1fr auto; background: var(--bg); color: var(--text); font-family: inherit; }
+        .pos.light { --bg:#eef0f3;--panel:#ffffff;--card:#ffffff;--list:#ffffff;--modal:#ffffff;--chip:#f4f4f5;--row-line:#f1f1f3;--line:#e4e4e7;--line2:#ececef;--select:#d1fae5;--kbd:#e4e4e7;--line3:#d4d4d8;--kbd-edge:#a1a1aa;--placeholder:#a1a1aa;--faint:#a1a1aa;--dim:#71717a;--dim2:#a1a1aa;--muted:#52525b;--muted2:#52525b;--text2:#3f3f46;--text1:#27272a;--text:#18181b;--strong:#09090b;--green:#047857;--green2:#047857;--green3:#065f46;--blue:#1d4ed8;--amber:#b45309;--red:#be123c;--red2:#9f1239;--red3:#e11d48; }
+        .pos.light .pos-overlay { background: rgba(24,24,27,.45); }
+        .pos.light .pos-results, .pos.light .pos-card { box-shadow: 0 20px 50px rgba(0,0,0,.18); }
+        .pos.light .pos-msg.ok { background: #ecfdf5; }
+        .pos.light .pos-msg.err { background: #fff1f2; }
+        .pos.light .pos-big.due, .pos.light .pos-pay-opt.on { background: #fffbeb; }
+        .pos.light .pos-big.change { background: #ecfdf5; }
+        .pos.light .pos-price { background: #eff6ff; }
+        .pos.light .pos-input { background: #fff; }
+        .pos.light .pos-row.hl { background: #ffe4e6; }
         .pos * { box-sizing: border-box; }
-        .pos-top { display: flex; align-items: center; gap: 14px; padding: 10px 20px; background: #111115; border-bottom: 1px solid #1e1e24; }
+        .pos-top { display: flex; align-items: center; gap: 14px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
         .pos-logo { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #10b981, #0ea5e9); display: grid; place-items: center; font-weight: 800; color: #04120d; }
         .pos-top h1 { margin: 0; font-size: 15px; font-weight: 700; }
-        .pos-top p { margin: 0; font-size: 12px; color: #8b8b96; }
+        .pos-top p { margin: 0; font-size: 12px; color: var(--muted); }
         .pos-spacer { flex: 1; }
         .pos-status { font-size: 13px; font-weight: 800; letter-spacing: .12em; padding: 7px 14px; border-radius: 8px; }
-        .pos-status.free { background: rgba(16,185,129,.12); color: #34d399; }
-        .pos-status.sale { background: rgba(59,130,246,.14); color: #93c5fd; }
-        .pos-status.pay { background: rgba(245,158,11,.14); color: #fcd34d; }
-        .pos-status.closed { background: rgba(244,63,94,.12); color: #fda4af; }
-        .pos-meta { font-size: 12px; color: #a1a1aa; text-align: right; line-height: 1.4; }
-        .pos-meta b { color: #e4e4e7; }
-        .pos-clock { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: #e4e4e7; }
+        .pos-status.free { background: rgba(16,185,129,.12); color: var(--green); }
+        .pos-status.sale { background: rgba(59,130,246,.14); color: var(--blue); }
+        .pos-status.pay { background: rgba(245,158,11,.14); color: var(--amber); }
+        .pos-status.closed { background: rgba(244,63,94,.12); color: var(--red); }
+        .pos-meta { font-size: 12px; color: var(--muted2); text-align: right; line-height: 1.4; }
+        .pos-meta b { color: var(--text1); }
+        .pos-clock { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text1); }
 
         .pos-body { display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-height: 0; }
         .pos-left { display: flex; flex-direction: column; min-height: 0; padding: 16px 20px; gap: 14px; }
-        .pos-last { border-radius: 14px; background: #121217; border: 1px solid #1e1e24; padding: 16px 20px; min-height: 92px; display: flex; flex-direction: column; justify-content: center; }
-        .pos-last .lbl { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #6b6b76; }
-        .pos-last .name { font-size: 26px; font-weight: 800; color: #fff; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .pos-last .calc { font-size: 18px; color: #a7f3d0; margin-top: 2px; font-variant-numeric: tabular-nums; }
-        .pos-last.free .name { color: #34d399; }
-        .pos-last.closed .name { color: #fda4af; }
-        .pos-list { flex: 1; min-height: 0; overflow-y: auto; border-radius: 14px; background: #0f0f13; border: 1px solid #1e1e24; font-variant-numeric: tabular-nums; }
-        .pos-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) 90px 110px 120px; gap: 10px; align-items: center; padding: 9px 18px; border-bottom: 1px solid #18181d; font-size: 15px; }
-        .pos-row.head { position: sticky; top: 0; background: #0f0f13; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #6b6b76; z-index: 1; }
-        .pos-row .n { color: #6b6b76; font-weight: 700; }
-        .pos-row .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #f4f4f5; }
-        .pos-row .c { font-size: 11px; color: #6b6b76; }
-        .pos-row.cancel .d, .pos-row.cancel .v { text-decoration: line-through; color: #71717a; }
-        .pos-row.cancel .n, .pos-row.cancel .c { color: #fb7185; }
+        .pos-last { border-radius: 14px; background: var(--card); border: 1px solid var(--line); padding: 16px 20px; min-height: 92px; display: flex; flex-direction: column; justify-content: center; }
+        .pos-last .lbl { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+        .pos-last .name { font-size: 26px; font-weight: 800; color: var(--strong); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pos-last .calc { font-size: 18px; color: var(--green3); margin-top: 2px; font-variant-numeric: tabular-nums; }
+        .pos-last.free .name { color: var(--green); }
+        .pos-last.closed .name { color: var(--red); }
+        .pos-list { flex: 1; min-height: 0; overflow-y: auto; border-radius: 14px; background: var(--list); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+        .pos-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) 90px 110px 120px; gap: 10px; align-items: center; padding: 9px 18px; border-bottom: 1px solid var(--row-line); font-size: 15px; }
+        .pos-row.head { position: sticky; top: 0; background: var(--list); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); z-index: 1; }
+        .pos-row .n { color: var(--dim); font-weight: 700; }
+        .pos-row .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+        .pos-row .c { font-size: 11px; color: var(--dim); }
+        .pos-row.cancel .d, .pos-row.cancel .v { text-decoration: line-through; color: var(--dim2); }
+        .pos-row.cancel .n, .pos-row.cancel .c { color: var(--red3); }
         .pos-row.hl { background: rgba(244,63,94,.14); }
         .pos-row.new { animation: pos-new .8s ease-out; }
         @keyframes pos-new { from { background: rgba(16,185,129,.2); } to { background: transparent; } }
         .r { text-align: right; }
-        .pos-empty { height: calc(100% - 40px); display: grid; place-items: center; text-align: center; color: #52525b; font-size: 14px; line-height: 1.6; }
+        .pos-empty { height: calc(100% - 40px); display: grid; place-items: center; text-align: center; color: var(--faint); font-size: 14px; line-height: 1.6; }
 
-        .pos-right { border-left: 1px solid #1e1e24; background: #111115; display: flex; flex-direction: column; min-height: 0; }
-        .pos-total { padding: 18px 22px; border-bottom: 1px solid #1e1e24; }
-        .pos-total .lbl { font-size: 12px; letter-spacing: .14em; color: #8b8b96; }
+        .pos-right { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+        .pos-total { padding: 18px 22px; border-bottom: 1px solid var(--line); }
+        .pos-total .lbl { font-size: 12px; letter-spacing: .14em; color: var(--muted); }
         .pos-total .val { font-size: 54px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
-        .pos-total .sub { display: flex; justify-content: space-between; font-size: 13px; color: #a1a1aa; margin-top: 8px; }
-        .pos-total .sub b { color: #e4e4e7; font-variant-numeric: tabular-nums; }
+        .pos-total .sub { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted2); margin-top: 8px; }
+        .pos-total .sub b { color: var(--text1); font-variant-numeric: tabular-nums; }
         .pos-side { flex: 1; overflow-y: auto; padding: 16px 22px; display: flex; flex-direction: column; gap: 14px; }
-        .pos-h { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #6b6b76; margin: 0 0 8px; }
+        .pos-h { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: 0 0 8px; }
         .pos-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-        .pos-key { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #d4d4d8; padding: 7px 9px; border-radius: 8px; background: #16161b; }
-        .pos-kbd { min-width: 34px; text-align: center; font-size: 11px; font-weight: 800; padding: 3px 6px; border-radius: 5px; background: #26262e; color: #e4e4e7; border-bottom: 2px solid #3a3a44; white-space: nowrap; }
+        .pos-key { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); padding: 7px 9px; border-radius: 8px; background: var(--chip); }
+        .pos-kbd { min-width: 34px; text-align: center; font-size: 11px; font-weight: 800; padding: 3px 6px; border-radius: 5px; background: var(--kbd); color: var(--text1); border-bottom: 2px solid var(--kbd-edge); white-space: nowrap; }
         .pos-pay-list { display: flex; flex-direction: column; gap: 6px; }
-        .pos-pay-opt { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #16161b; border: 1.5px solid transparent; font-size: 15px; }
+        .pos-pay-opt { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--chip); border: 1.5px solid transparent; font-size: 15px; }
         .pos-pay-opt.on { border-color: #f59e0b; background: rgba(245,158,11,.08); }
-        .pos-pay-opt .num { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; background: #26262e; font-weight: 800; border-bottom: 2px solid #3a3a44; }
-        .pos-paid { display: flex; justify-content: space-between; font-size: 15px; padding: 6px 0; border-bottom: 1px dashed #26262e; font-variant-numeric: tabular-nums; }
+        .pos-pay-opt .num { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; background: var(--kbd); font-weight: 800; border-bottom: 2px solid var(--kbd-edge); }
+        .pos-paid { display: flex; justify-content: space-between; font-size: 15px; padding: 6px 0; border-bottom: 1px dashed var(--kbd); font-variant-numeric: tabular-nums; }
         .pos-big { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px; border-radius: 12px; font-variant-numeric: tabular-nums; }
         .pos-big span { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; }
         .pos-big b { font-size: 30px; }
-        .pos-big.due { background: rgba(245,158,11,.1); color: #fcd34d; }
-        .pos-big.change { background: rgba(16,185,129,.1); color: #6ee7b7; }
-        .pos-info { display: flex; justify-content: space-between; font-size: 14px; color: #d4d4d8; padding: 5px 0; }
-        .pos-info b { color: #fff; font-variant-numeric: tabular-nums; }
+        .pos-big.due { background: rgba(245,158,11,.1); color: var(--amber); }
+        .pos-big.change { background: rgba(16,185,129,.1); color: var(--green2); }
+        .pos-info { display: flex; justify-content: space-between; font-size: 14px; color: var(--text2); padding: 5px 0; }
+        .pos-info b { color: var(--strong); font-variant-numeric: tabular-nums; }
         .pos-price { border-radius: 12px; background: rgba(59,130,246,.1); border: 1px solid rgba(59,130,246,.3); padding: 14px; }
         .pos-price .name { font-size: 16px; font-weight: 700; }
-        .pos-price .value { font-size: 34px; font-weight: 800; color: #93c5fd; font-variant-numeric: tabular-nums; }
+        .pos-price .value { font-size: 34px; font-weight: 800; color: var(--blue); font-variant-numeric: tabular-nums; }
 
-        .pos-cmd { border-top: 1px solid #1e1e24; background: #111115; padding: 12px 20px 14px; display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: end; position: relative; }
-        .pos-prompt { font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #34d399; margin-bottom: 6px; }
-        .pos-cmd.pay .pos-prompt { color: #fcd34d; }
-        .pos-cmd.warn .pos-prompt { color: #fda4af; }
-        .pos-input { width: 100%; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; background: #0b0b0e; color: #fff; border: 2px solid #10b981; border-radius: 12px; padding: 10px 16px; outline: none; letter-spacing: .02em; }
-        .pos-input::placeholder { color: #3f3f46; }
+        .pos-cmd { border-top: 1px solid var(--line); background: var(--panel); padding: 12px 20px 14px; display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: end; position: relative; }
+        .pos-prompt { font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--green); margin-bottom: 6px; }
+        .pos-cmd.pay .pos-prompt { color: var(--amber); }
+        .pos-cmd.warn .pos-prompt { color: var(--red); }
+        .pos-input { width: 100%; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--bg); color: var(--strong); border: 2px solid #10b981; border-radius: 12px; padding: 10px 16px; outline: none; letter-spacing: .02em; }
+        .pos-input::placeholder { color: var(--placeholder); }
         .pos-cmd.pay .pos-input { border-color: #f59e0b; }
         .pos-cmd.warn .pos-input { border-color: #f43f5e; }
-        .pos-hint { font-size: 12px; color: #8b8b96; margin-top: 6px; min-height: 16px; }
+        .pos-hint { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 16px; }
         .pos-msg { font-size: 15px; font-weight: 600; padding: 12px 14px; border-radius: 10px; min-height: 52px; display: flex; align-items: center; }
-        .pos-msg.ok { background: rgba(16,185,129,.1); color: #6ee7b7; }
-        .pos-msg.err { background: rgba(244,63,94,.14); color: #fecdd3; }
-        .pos-msg.info { background: #16161b; color: #a1a1aa; }
-        .pos-results { position: absolute; left: 20px; right: 460px; bottom: calc(100% + 6px); background: #16161b; border: 1px solid #2a2a32; border-radius: 12px; box-shadow: 0 -16px 40px rgba(0,0,0,.5); max-height: 50vh; overflow-y: auto; }
-        .pos-results > div { display: grid; grid-template-columns: 28px minmax(0, 1fr) 170px 110px; gap: 10px; padding: 10px 14px; font-size: 15px; border-bottom: 1px solid #202027; }
-        .pos-results > div.on { background: #1f2a26; }
-        .pos-results .meta { font-size: 12px; color: #8b8b96; }
+        .pos-msg.ok { background: rgba(16,185,129,.1); color: var(--green2); }
+        .pos-msg.err { background: rgba(244,63,94,.14); color: var(--red2); }
+        .pos-msg.info { background: var(--chip); color: var(--muted2); }
+        .pos-results { position: absolute; left: 20px; right: 460px; bottom: calc(100% + 6px); background: var(--chip); border: 1px solid var(--line3); border-radius: 12px; box-shadow: 0 -16px 40px rgba(0,0,0,.5); max-height: 50vh; overflow-y: auto; }
+        .pos-results > div { display: grid; grid-template-columns: 28px minmax(0, 1fr) 170px 110px; gap: 10px; padding: 10px 14px; font-size: 15px; border-bottom: 1px solid var(--line2); }
+        .pos-results > div.on { background: var(--select); }
+        .pos-results .meta { font-size: 12px; color: var(--muted); }
 
         .pos-overlay { position: fixed; inset: 0; z-index: 1100; background: rgba(5,5,8,.82); display: grid; place-items: center; padding: 20px; }
-        .pos-card { width: 100%; max-width: 520px; background: #15151a; border: 1px solid #2a2a32; border-radius: 18px; padding: 26px; text-align: center; }
+        .pos-card { width: 100%; max-width: 520px; background: var(--modal); border: 1px solid var(--line3); border-radius: 18px; padding: 26px; text-align: center; }
         .pos-card h2 { margin: 0; font-size: 20px; }
-        .pos-card .huge { font-size: 64px; font-weight: 800; color: #6ee7b7; font-variant-numeric: tabular-nums; margin: 8px 0; }
-        .pos-card p { color: #a1a1aa; margin: 6px 0; font-size: 14px; }
+        .pos-card .huge { font-size: 64px; font-weight: 800; color: var(--green2); font-variant-numeric: tabular-nums; margin: 8px 0; }
+        .pos-card p { color: var(--muted2); margin: 6px 0; font-size: 14px; }
         .pos-help { max-width: 760px; text-align: left; }
         [x-cloak] { display: none !important; }
         /* A ajuda guiada do painel não se aplica ao PDV. */
@@ -146,6 +156,9 @@
                 overlay: null,
                 busy: false,
                 now: new Date(),
+                // Tema: o que o operador escolheu neste computador ou, na falta, o tema do painel.
+                theme: (() => { try { return localStorage.getItem('comere_pos_theme'); } catch (e) { return null; } })()
+                    || (document.documentElement.classList.contains('dark') ? 'dark' : 'light'),
                 _returnTo: null,
                 _qty: null,
 
@@ -236,14 +249,14 @@
                         pay: 'Tecle o número da forma  ·  Backspace tira o último pagamento  ·  Esc volta aos itens',
                         payAmount: 'Enter sem valor = ' + this.money(Math.max(this.remaining, 0)) + '  ·  Esc volta',
                         confirmCancel: 'Enter = SIM, cancelar  ·  Esc = NÃO, continuar a venda',
-                        menu: '1 Fechar caixa  ·  2 Reimprimir último cupom  ·  3 Sair do PDV  ·  Esc volta',
+                        menu: '1 Fechar caixa  ·  2 Reimprimir último cupom  ·  3 Sair do PDV  ·  4 Tema claro/escuro  ·  Esc volta',
                         close: 'Esperado: ' + this.money(this.register?.expected_cash_amount) + '  ·  Enter fecha  ·  Esc volta',
                     }[this.mode];
                 },
                 get placeholder() {
                     if (this.mode === 'payAmount') return this.money(Math.max(this.remaining, 0));
                     if (this.mode === 'confirmCancel') return 'Enter = SIM  ·  Esc = NÃO';
-                    if (this.mode === 'menu') return '1 · 2 · 3';
+                    if (this.mode === 'menu') return '1 · 2 · 3 · 4';
                     if (this.mode === 'pay') return this.methods.map((m, i) => (i + 1) + ' ' + m.label.replace('Cartão de ', '')).join('  ·  ');
                     return '';
                 },
@@ -318,6 +331,7 @@
                         if (k === '1') { if (this.register) this.go('close'); else this.go('open'); }
                         if (k === '2') { this.reprint(); this.go('sale'); }
                         if (k === '3') window.location.href = this.config.exitUrl;
+                        if (k === '4') { this.toggleTheme(); this.go('sale'); }
                         if (k === 'Escape') this.go('sale');
                         return;
                     }
@@ -509,6 +523,11 @@
                     this.lines = []; this.seq = 0; this.discount = 0; this.client = null; this.clientName = '';
                     this.payments = []; this.payMethod = null; this.go('sale');
                 },
+                toggleTheme() {
+                    this.theme = this.theme === 'dark' ? 'light' : 'dark';
+                    try { localStorage.setItem('comere_pos_theme', this.theme); } catch (e) {}
+                    this.say('Tema ' + (this.theme === 'dark' ? 'escuro' : 'claro') + ' ativado.', 'info');
+                },
                 reprint() {
                     if (!this.lastSale) { this.say('Nenhuma venda para reimprimir.', 'err'); return; }
                     window.open(this.lastSale.receipt_url + '?print=1', 'cupom', 'width=420,height=720');
@@ -539,7 +558,7 @@
         };
     </script>
 
-    <div class="pos" x-data="posApp(@js($posConfig))" x-cloak>
+    <div class="pos" :class="{ light: theme === 'light' }" x-data="posApp(@js($posConfig))" x-cloak>
         <header class="pos-top">
             <div class="pos-logo" x-text="config.companyName.charAt(0).toUpperCase()"></div>
             <div>
@@ -590,7 +609,7 @@
                     <div class="lbl">TOTAL</div>
                     <div class="val" x-text="money(total)"></div>
                     <div class="sub"><span><b x-text="itemsCount"></b> itens</span><span>Subtotal <b x-text="money(subtotal)"></b></span></div>
-                    <div class="sub" x-show="discount > 0"><span>Desconto</span><b style="color:#fda4af" x-text="'− ' + money(discount)"></b></div>
+                    <div class="sub" x-show="discount > 0"><span>Desconto</span><b style="color:var(--red)" x-text="'− ' + money(discount)"></b></div>
                     <div class="sub" x-show="client || clientName"><span>Cliente</span><b x-text="client ? client.name : clientName"></b></div>
                 </div>
 
@@ -620,7 +639,7 @@
                         <div class="pos-price">
                             <div class="name" x-text="priceInfo.name"></div>
                             <div class="value" x-text="money(priceInfo.price)"></div>
-                            <div style="font-size:12px;color:#a1a1aa" x-text="(priceInfo.barcode || 'sem código') + ' · estoque ' + priceInfo.stock + (priceInfo.favored_price ? ' · fiado ' + money(priceInfo.favored_price) : '')"></div>
+                            <div style="font-size:12px;color:var(--muted2)" x-text="(priceInfo.barcode || 'sem código') + ' · estoque ' + priceInfo.stock + (priceInfo.favored_price ? ' · fiado ' + money(priceInfo.favored_price) : '')"></div>
                         </div>
                     </template>
 
@@ -661,10 +680,10 @@
             <div class="pos-results" x-show="results.length && (mode === 'search' || mode === 'client')">
                 <template x-for="(r, i) in results" :key="r.uuid">
                     <div :class="{ on: i === active }">
-                        <span style="color:#6b6b76" x-text="i + 1"></span>
+                        <span style="color:var(--dim)" x-text="i + 1"></span>
                         <span x-text="r.name"></span>
                         <span class="meta" x-text="mode === 'client' ? (r.phone || '') : ((r.barcode || 'sem código') + ' · est. ' + r.stock)"></span>
-                        <span class="r" style="font-weight:700;color:#6ee7b7" x-text="mode === 'client' ? '' : money(r.price)"></span>
+                        <span class="r" style="font-weight:700;color:var(--green2)" x-text="mode === 'client' ? '' : money(r.price)"></span>
                     </div>
                 </template>
             </div>
@@ -696,7 +715,7 @@
             <div class="pos-card">
                 <h2>Caixa fechado</h2>
                 <p x-text="lastClosed ? lastClosed.sales_count + ' vendas · ' + money(lastClosed.sales_total) : ''"></p>
-                <div class="huge" :style="lastClosed && Math.abs(lastClosed.difference_amount) >= 0.01 ? 'color:#fda4af;font-size:44px' : 'font-size:44px'"
+                <div class="huge" :style="lastClosed && Math.abs(lastClosed.difference_amount) >= 0.01 ? 'color:var(--red);font-size:44px' : 'font-size:44px'"
                      x-text="lastClosed ? (Math.abs(lastClosed.difference_amount) < 0.01 ? 'Caixa OK' : (lastClosed.difference_amount > 0 ? 'Sobra ' : 'Falta ') + money(Math.abs(lastClosed.difference_amount))) : ''"></div>
                 <p>Qualquer tecla para continuar</p>
             </div>
@@ -715,7 +734,7 @@
                     <div class="pos-key"><span class="pos-kbd">F6</span>Desconto (valor ou 10%)</div>
                     <div class="pos-key"><span class="pos-kbd">F7</span>Reimprime o último cupom</div>
                     <div class="pos-key"><span class="pos-kbd">F8</span>Identifica o cliente (fiado)</div>
-                    <div class="pos-key"><span class="pos-kbd">F9</span>Menu: fechar caixa, sair</div>
+                    <div class="pos-key"><span class="pos-kbd">F9</span>Menu: fechar caixa, tema, sair</div>
                     <div class="pos-key"><span class="pos-kbd">F10 +</span>Vai para o pagamento</div>
                     <div class="pos-key"><span class="pos-kbd">1–5</span>No pagamento: escolhe a forma</div>
                     <div class="pos-key"><span class="pos-kbd">Bksp</span>No pagamento: tira o último</div>
