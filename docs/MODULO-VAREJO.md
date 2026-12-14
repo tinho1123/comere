@@ -29,11 +29,11 @@ Funciona como os PDVs de supermercado: uma **linha de comando** sempre focada, c
 | `F6` | Desconto na venda (`5`, `5,50` ou `10%`) |
 | `F7` | Reimprime o último cupom |
 | `F8` | Identifica o cliente (fiado) |
-| `F9` | Menu: 1 fechar caixa · 2 reimprimir · 3 sair · 4 tema claro/escuro |
+| `F9` | Menu: 1 fechar caixa · 2 sangria · 3 suprimento · 4 cancelar venda finalizada · 5 reimprimir cupom · 6 tema · 7 sair |
 | `F10` ou `+` | Pagamento: `1`–`5` escolhe a forma, Enter sem valor = o que falta, `Backspace` tira o último pagamento. Fecha sozinho quando o total é coberto |
 | `F1` | Ajuda |
 
-**Tema claro e escuro:** o PDV abre no tema do painel e pode ser trocado em `F9` › `4`. A escolha fica salva no computador do caixa.
+**Tema claro e escuro:** o PDV abre no tema do painel e pode ser trocado em `F9` › `6`. A escolha fica salva no computador do caixa.
 
 Dica: abra o PDV em tela cheia (F11 do navegador, ou atalho do Chrome com `--kiosk`).
 
@@ -42,10 +42,11 @@ Dica: abra o PDV em tela cheia (F11 do navegador, ou atalho do Chrome com `--kio
 - Preço, estoque e desconto sempre conferidos no servidor; a tela só manda produto + quantidade.
 - Venda gera `Order` presencial já entregue, com `cash_register_session_id`, `received_amount` e `change_amount`.
 - Fiado cria um `FavoredTransaction` por item (com o desconto repartido) — aparece na tela de Fiado.
-- Dinheiro esperado no fechamento = troco inicial + dinheiro aplicado nas vendas (já sem troco).
+- Dinheiro esperado no fechamento = troco inicial + dinheiro das vendas (sem troco) + suprimentos − sangrias. Sangria não pode passar do que há na gaveta.
+- Cancelar venda finalizada: pelo número da venda, só do caixa aberto do próprio operador, com motivo obrigatório. Devolve o estoque e apaga o fiado (recusa se o cliente já pagou parte).
 - Pagamento dividido: só o dinheiro pode passar do total (troco); fiado não combina com outra forma.
-- `orders.payment_method` guarda a forma de maior valor. O relatório de vendas por forma de pagamento ainda lê esse campo, então uma venda dividida aparece inteira na forma principal — o fechamento de caixa usa `order_payments` e está correto.
+- `orders.payment_method` guarda a forma de maior valor; o relatório de vendas por forma de pagamento e o fechamento de caixa usam `order_payments`, então vendas divididas entram certo em cada forma.
 
 ## Fora deste módulo (por enquanto)
 
-NFC-e (#94), produtos por peso/balança (#93), Pix QR dinâmico/TEF (#95), entrada por XML (#96), validade/lotes (#97), sangria/suprimento.
+NFC-e (#94), produtos por peso/balança (#93), Pix QR dinâmico/TEF (#95), entrada por XML (#96), validade/lotes (#97).

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\CashMovement;
 use App\Models\CashRegisterSession;
 use App\Models\Client;
 use App\Models\Company;
@@ -179,6 +180,50 @@ class PosController extends Controller
         ], 201);
     }
 
+    public function movement(Request $request, Company $company): JsonResponse
+    {
+        $this->authorizeRetail($company);
+
+        $data = $request->validate([
+            'type' => ['required', 'in:'.CashMovement::TYPE_WITHDRAWAL.','.CashMovement::TYPE_SUPPLY],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:1000000'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $register = $this->registers->currentFor($company, $request->user());
+        abort_unless($register, 422, 'Nenhum caixa aberto.');
+
+        $movement = $this->registers->addMovement($register, $request->user(), $data['type'], (float) $data['amount'], $data['reason'] ?? null);
+
+        return response()->json([
+            'success' => true,
+            'message' => CashMovement::typeLabels()[$movement->type].' registrada.',
+            'data' => ['register' => $this->formatRegister($register->refresh())],
+        ], 201);
+    }
+
+    public function cancelSale(Request $request, Company $company): JsonResponse
+    {
+        $this->authorizeRetail($company);
+
+        $data = $request->validate([
+            'number' => ['required', 'integer', 'min:1'],
+            'reason' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+
+        $order = $this->sales->cancel($company, $request->user(), (int) $data['number'], $data['reason']);
+        $register = $this->registers->currentFor($company, $request->user());
+
+        return response()->json([
+            'success' => true,
+            'message' => "Venda #{$order->id} cancelada.",
+            'data' => [
+                'order' => ['number' => $order->id, 'total_amount' => (float) $order->total_amount],
+                'register' => $register ? $this->formatRegister($register) : null,
+            ],
+        ]);
+    }
+
     public function receipt(Company $company, Order $order): View
     {
         $this->authorizeRetail($company);
@@ -225,6 +270,8 @@ class PosController extends Controller
     {
         $summary = $register->isOpen() ? $this->registers->summary($register) : [
             'opening_amount' => (float) $register->opening_amount,
+            'supplies_amount' => (float) $register->supplies_amount,
+            'withdrawals_amount' => (float) $register->withdrawals_amount,
             'totals_by_payment_method' => $register->totals_by_payment_method ?? [],
             'sales_total' => round(array_sum($register->totals_by_payment_method ?? []), 2),
             'sales_count' => $register->sales_count,

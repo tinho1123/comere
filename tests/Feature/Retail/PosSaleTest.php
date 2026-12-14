@@ -365,4 +365,101 @@ class PosSaleTest extends TestCase
         $this->assertSame(0, Order::count());
         $this->assertSame(20, $product->fresh()->quantity);
     }
+
+    #[Test]
+    public function withdrawals_and_supplies_change_the_expected_cash(): void
+    {
+        $this->openRegister(100);
+        $product = $this->product(['total_amount' => 50, 'amount' => 50]);
+        $this->actingAs($this->user)->postJson($this->url('sell'), [
+            'items' => [['product' => $product->uuid, 'quantity' => 1]],
+            'payments' => [['method' => 'cash']],
+        ])->assertCreated();
+
+        $this->actingAs($this->user)->postJson($this->url('register.movement'), ['type' => 'suprimento', 'amount' => 30, 'reason' => 'Troco'])
+            ->assertCreated()->assertJsonPath('data.register.expected_cash_amount', 180);
+
+        $this->actingAs($this->user)->postJson($this->url('register.movement'), ['type' => 'sangria', 'amount' => 120, 'reason' => 'Cofre'])
+            ->assertCreated()->assertJsonPath('data.register.expected_cash_amount', 60);
+
+        // Não dá para tirar mais do que tem na gaveta
+        $this->actingAs($this->user)->postJson($this->url('register.movement'), ['type' => 'sangria', 'amount' => 61])
+            ->assertStatus(422)->assertJsonValidationErrors('amount');
+
+        $this->actingAs($this->user)->postJson($this->url('register.close'), ['counted_cash_amount' => 60])
+            ->assertOk()
+            ->assertJsonPath('data.difference_amount', 0)
+            ->assertJsonPath('data.supplies_amount', 30)
+            ->assertJsonPath('data.withdrawals_amount', 120);
+    }
+
+    #[Test]
+    public function a_finished_sale_can_be_cancelled_while_the_register_is_open(): void
+    {
+        $this->openRegister(0);
+        $product = $this->product(['total_amount' => 10, 'amount' => 10, 'quantity' => 5]);
+        $number = $this->actingAs($this->user)->postJson($this->url('sell'), [
+            'items' => [['product' => $product->uuid, 'quantity' => 2]],
+            'payments' => [['method' => 'cash']],
+        ])->json('data.order.number');
+
+        $this->assertSame(3, $product->fresh()->quantity);
+
+        $this->actingAs($this->user)->postJson($this->url('cancel'), ['number' => $number, 'reason' => 'x'])
+            ->assertStatus(422);
+
+        $this->actingAs($this->user)->postJson($this->url('cancel'), ['number' => $number, 'reason' => 'Cliente desistiu'])
+            ->assertOk()
+            ->assertJsonPath('data.register.sales_count', 0)
+            ->assertJsonPath('data.register.cancelled_count', 1)
+            ->assertJsonPath('data.register.expected_cash_amount', 0);
+
+        $this->assertSame(5, $product->fresh()->quantity);
+        $this->assertDatabaseHas('orders', ['id' => $number, 'status' => Order::STATUS_CANCELLED, 'cancellation_reason' => 'Cliente desistiu']);
+
+        // Duas vezes não
+        $this->actingAs($this->user)->postJson($this->url('cancel'), ['number' => $number, 'reason' => 'De novo'])
+            ->assertStatus(422);
+    }
+
+    #[Test]
+    public function cancelling_a_favored_sale_removes_the_debt_unless_it_was_paid(): void
+    {
+        $this->openRegister(0);
+        $product = $this->product(['total_amount' => 10, 'amount' => 10]);
+        $sell = fn () => $this->actingAs($this->user)->postJson($this->url('sell'), [
+            'items' => [['product' => $product->uuid, 'quantity' => 1]],
+            'payments' => [['method' => 'favored']],
+            'client_name' => 'Seu Zé',
+        ])->json('data.order.number');
+
+        $first = $sell();
+        $this->actingAs($this->user)->postJson($this->url('cancel'), ['number' => $first, 'reason' => 'Lançado errado'])->assertOk();
+        $this->assertDatabaseMissing('favored_transactions', ['order_id' => $first]);
+
+        $second = $sell();
+        FavoredTransaction::where('order_id', $second)->update(['favored_paid_amount' => 5]);
+        $this->actingAs($this->user)->postJson($this->url('cancel'), ['number' => $second, 'reason' => 'Lançado errado'])
+            ->assertStatus(422)->assertJsonValidationErrors('order');
+    }
+
+    #[Test]
+    public function sales_from_other_registers_or_companies_cannot_be_cancelled(): void
+    {
+        $this->openRegister(0);
+        $product = $this->product();
+        $number = $this->actingAs($this->user)->postJson($this->url('sell'), [
+            'items' => [['product' => $product->uuid, 'quantity' => 1]],
+            'payments' => [['method' => 'pix']],
+        ])->json('data.order.number');
+
+        $other = User::factory()->create();
+        $other->companies()->attach($this->company->id);
+        $this->actingAs($other)->postJson($this->url('register.open'), ['opening_amount' => 0])->assertCreated();
+
+        $this->actingAs($other)->postJson($this->url('cancel'), ['number' => $number, 'reason' => 'Tentativa'])
+            ->assertStatus(422)->assertJsonValidationErrors('order');
+
+        $this->assertDatabaseHas('orders', ['id' => $number, 'status' => Order::STATUS_DELIVERED]);
+    }
 }
