@@ -13,6 +13,7 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule): void
     {
         $schedule->command('favored:remind-due-dates')->dailyAt('08:00');
+        $schedule->command('fiscal:transmit-pending')->everyFiveMinutes()->withoutOverlapping();
     }
 
     /**

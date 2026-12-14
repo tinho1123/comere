@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
  */
 class ProductCsvImporter
 {
-    public const TEMPLATE_HEADERS = ['nome', 'codigo_barras', 'preco_venda', 'preco_custo', 'estoque', 'estoque_minimo'];
+    public const TEMPLATE_HEADERS = ['nome', 'codigo_barras', 'preco_venda', 'preco_custo', 'estoque', 'estoque_minimo', 'ncm'];
 
     private const COLUMN_ALIASES = [
         'name' => ['nome', 'produto', 'descricao', 'name', 'item'],
@@ -28,6 +28,7 @@ class ProductCsvImporter
         'cost' => ['preco_custo', 'custo', 'valor_custo', 'cost'],
         'quantity' => ['estoque', 'quantidade', 'qtd', 'qtde', 'stock', 'quantity'],
         'min_stock' => ['estoque_minimo', 'minimo', 'min_stock'],
+        'ncm' => ['ncm', 'codigo_ncm'],
     ];
 
     /**
@@ -68,6 +69,7 @@ class ProductCsvImporter
                 $cost = isset($map['cost']) ? self::parseNumber($row[$map['cost']] ?? null) : null;
                 $quantity = isset($map['quantity']) ? self::parseNumber($row[$map['quantity']] ?? null) : null;
                 $minStock = isset($map['min_stock']) ? self::parseNumber($row[$map['min_stock']] ?? null) : null;
+                $ncm = isset($map['ncm']) ? preg_replace('/\D/', '', (string) ($row[$map['ncm']] ?? '')) : '';
 
                 if ($name === '') {
                     $result['errors'][] = "Linha {$line}: sem nome do produto.";
@@ -85,6 +87,13 @@ class ProductCsvImporter
 
                 if ($barcode !== null && $error = $this->barcodeError($barcode)) {
                     $result['errors'][] = "Linha {$line} ({$name}): {$error}";
+                    $result['skipped']++;
+
+                    continue;
+                }
+
+                if ($ncm !== '' && strlen($ncm) !== 8) {
+                    $result['errors'][] = "Linha {$line} ({$name}): NCM deve ter 8 números.";
                     $result['skipped']++;
 
                     continue;
@@ -125,6 +134,10 @@ class ProductCsvImporter
                     $attributes['min_stock'] = max(0, (int) round($minStock));
                 }
 
+                if ($ncm !== '') {
+                    $attributes['ncm'] = $ncm;
+                }
+
                 if ($product) {
                     $product->fill($attributes)->save();
                     $result['updated']++;
@@ -152,8 +165,8 @@ class ProductCsvImporter
     {
         $lines = [
             implode(';', self::TEMPLATE_HEADERS),
-            'Arroz Tipo 1 5kg;7891234567895;27,90;21,50;40;10',
-            'Feijão Carioca 1kg;;8,49;6,20;60;15',
+            'Arroz Tipo 1 5kg;7891234567895;27,90;21,50;40;10;10063021',
+            'Feijão Carioca 1kg;;8,49;6,20;60;15;07133319',
         ];
 
         // BOM para o Excel abrir os acentos certos.

@@ -5,11 +5,13 @@ namespace App\Services\Retail;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\FavoredTransaction;
+use App\Models\FiscalDocument;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Fiscal\NfceService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -26,7 +28,10 @@ class PosSaleService
 {
     public const PAYMENT_FAVORED = 'favored';
 
-    public function __construct(private CashRegisterService $registers) {}
+    public function __construct(
+        private CashRegisterService $registers,
+        private NfceService $nfce,
+    ) {}
 
     /**
      * @param  array{items: array<int, array{product: string, quantity: int}>, payments?: array<int, array{method: string, amount?: float|null}>, payment_method?: string, discount_amount?: float|null, received_amount?: float|null, client?: string|null, client_name?: string|null}  $data
@@ -224,6 +229,18 @@ class PosSaleService
 
             if ($favored->contains(fn ($t) => (float) $t->favored_paid_amount > 0)) {
                 throw ValidationException::withMessages(['order' => 'O cliente já pagou parte deste fiado. Acerte pela tela de Fiado.']);
+            }
+
+            // Cancela a NFC-e na SEFAZ antes de mexer na venda: se a SEFAZ
+            // recusar (ex.: prazo de 30 minutos no RJ), nada é alterado.
+            $fiscal = FiscalDocument::where('company_id', $company->id)
+                ->where('order_id', $order->id)
+                ->where('status', '!=', FiscalDocument::STATUS_CANCELLED)
+                ->latest('id')
+                ->first();
+
+            if ($fiscal) {
+                $this->nfce->cancel($fiscal, $reason);
             }
 
             foreach ($order->items as $item) {

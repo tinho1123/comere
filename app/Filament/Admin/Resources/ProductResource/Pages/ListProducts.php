@@ -36,7 +36,7 @@ class ListProducts extends ListRecords
                         ->hiddenLabel()
                         ->content(fn () => new HtmlString(
                             '<a href="'.e(route('admin.products.csv-template')).'" class="text-primary-500 underline font-medium">Baixar planilha modelo</a>'
-                            .' <span class="text-gray-400">— colunas: nome, codigo_barras, preco_venda, preco_custo, estoque, estoque_minimo</span>'
+                            .' <span class="text-gray-400">— colunas: nome, codigo_barras, preco_venda, preco_custo, estoque, estoque_minimo, ncm</span>'
                         )),
                     FileUpload::make('file')
                         ->label('Arquivo CSV')
