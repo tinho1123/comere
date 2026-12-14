@@ -185,6 +185,66 @@ class PosSaleService
     }
 
     /**
+     * Cancela uma venda já finalizada no PDV, pelo número dela.
+     *
+     * Só vale para venda do caixa que o operador está com aberto — depois do
+     * fechamento a conferência já foi feita e o estorno tem que ser tratado
+     * fora do PDV. Devolve o estoque e desfaz o fiado (se ainda não houve
+     * pagamento dele).
+     */
+    public function cancel(Company $company, User $user, int $orderNumber, string $reason): Order
+    {
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 3) {
+            throw ValidationException::withMessages(['reason' => 'Informe o motivo do cancelamento.']);
+        }
+
+        $register = $this->registers->currentFor($company, $user);
+
+        if (! $register) {
+            throw ValidationException::withMessages(['register' => 'Só dá para cancelar venda do caixa aberto.']);
+        }
+
+        return DB::transaction(function () use ($company, $register, $orderNumber, $reason) {
+            $order = Order::where('company_id', $company->id)
+                ->whereKey($orderNumber)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $order || $order->cash_register_session_id !== $register->id) {
+                throw ValidationException::withMessages(['order' => "Venda #{$orderNumber} não encontrada neste caixa."]);
+            }
+
+            if ($order->status === Order::STATUS_CANCELLED) {
+                throw ValidationException::withMessages(['order' => "A venda #{$orderNumber} já está cancelada."]);
+            }
+
+            $favored = FavoredTransaction::where('company_id', $company->id)->where('order_id', $order->id)->get();
+
+            if ($favored->contains(fn ($t) => (float) $t->favored_paid_amount > 0)) {
+                throw ValidationException::withMessages(['order' => 'O cliente já pagou parte deste fiado. Acerte pela tela de Fiado.']);
+            }
+
+            foreach ($order->items as $item) {
+                if ($item->product_id) {
+                    Product::restoreStock($item->product_id, (int) $item->quantity);
+                }
+            }
+
+            FavoredTransaction::whereIn('id', $favored->pluck('id'))->delete();
+
+            $order->update([
+                'status' => Order::STATUS_CANCELLED,
+                'cancelled_at' => now(),
+                'cancellation_reason' => mb_substr($reason, 0, 255),
+            ]);
+
+            return $order;
+        });
+    }
+
+    /**
      * @return array<string, int> uuid do produto => quantidade somada
      */
     private function mergeQuantities(array $items): array

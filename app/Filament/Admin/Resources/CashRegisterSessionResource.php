@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\CashRegisterSessionResource\Pages;
+use App\Models\CashMovement;
 use App\Models\CashRegisterSession;
 use App\Models\Order;
 use BackedEnum;
@@ -59,7 +60,7 @@ class CashRegisterSessionResource extends Resource
     {
         $money = fn ($state) => 'R$ '.number_format((float) $state, 2, ',', '.');
 
-        return $schema->schema([
+        return $schema->columns(1)->schema([
             Section::make('Turno')
                 ->schema([
                     TextEntry::make('user.name')->label('Operador')->placeholder('—'),
@@ -77,11 +78,13 @@ class CashRegisterSessionResource extends Resource
                         ->formatStateUsing($money))
                     ->values()
                     ->all())
-                ->columns(5),
+                ->columns(3),
             Section::make('Conferência do dinheiro')
                 ->schema([
-                    Grid::make(4)->schema([
+                    Grid::make(3)->schema([
                         TextEntry::make('opening_amount')->label('Troco inicial')->formatStateUsing($money),
+                        TextEntry::make('supplies_amount')->label('Suprimentos')->formatStateUsing($money),
+                        TextEntry::make('withdrawals_amount')->label('Sangrias')->formatStateUsing($money),
                         TextEntry::make('expected_cash_amount')->label('Esperado na gaveta')->formatStateUsing($money)->placeholder('—'),
                         TextEntry::make('counted_cash_amount')->label('Contado')->formatStateUsing($money)->placeholder('—'),
                         TextEntry::make('difference_amount')->label('Diferença')->placeholder('—')
@@ -89,6 +92,20 @@ class CashRegisterSessionResource extends Resource
                             ->color(fn ($state) => abs((float) $state) < 0.01 ? 'success' : 'danger'),
                     ]),
                     TextEntry::make('closing_notes')->label('Observação')->placeholder('—'),
+                ]),
+            Section::make('Sangrias, suprimentos e cancelamentos')
+                ->schema([
+                    TextEntry::make('movements_list')
+                        ->hiddenLabel()
+                        ->state(fn (CashRegisterSession $record) => $record->movements()->with('user')->oldest()->get()
+                            ->map(fn (CashMovement $m) => $m->created_at->format('H:i').' · '.CashMovement::typeLabels()[$m->type].' de '.$money($m->amount)
+                                .($m->reason ? ' — '.$m->reason : '').($m->user ? ' ('.$m->user->name.')' : ''))
+                            ->merge($record->orders()->where('status', Order::STATUS_CANCELLED)->oldest('cancelled_at')->get()
+                                ->map(fn (Order $o) => $o->cancelled_at?->format('H:i').' · Venda #'.$o->id.' cancelada ('.$money($o->total_amount).')'
+                                    .($o->cancellation_reason ? ' — '.$o->cancellation_reason : '')))
+                            ->all())
+                        ->listWithLineBreaks()
+                        ->placeholder('Nenhum movimento neste caixa.'),
                 ]),
         ]);
     }
@@ -116,7 +133,7 @@ class CashRegisterSessionResource extends Resource
             ])
             ->defaultSort('opened_at', 'desc')
             ->recordActions([
-                Actions\ViewAction::make()->label('Ver conferência'),
+                Actions\ViewAction::make()->label('Ver conferência')->modalWidth('4xl'),
             ]);
     }
 
