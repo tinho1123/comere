@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Rules\Barcode;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,10 +21,15 @@ class Product extends Model
                 $product->uuid = (string) Str::uuid();
             }
         });
+
+        static::saving(function ($product) {
+            $product->barcode = Barcode::normalize($product->barcode);
+        });
     }
 
     protected $fillable = [
         'name',
+        'barcode',
         'description',
         'amount',
         'discounts',
@@ -61,6 +67,32 @@ class Product extends Model
      * marketplace or API, which serialize raw Product models.
      */
     protected $hidden = ['cost', 'supplier_id', 'purchase_unit_size', 'min_stock'];
+
+    /**
+     * Busca por código de barras sempre dentro da empresa — o mesmo EAN
+     * existe em vários mercados e nunca pode vazar entre tenants.
+     */
+    public static function findByBarcode(int $companyId, ?string $barcode): ?self
+    {
+        $barcode = Barcode::normalize($barcode);
+
+        if ($barcode === null) {
+            return null;
+        }
+
+        return static::where('company_id', $companyId)->where('barcode', $barcode)->first();
+    }
+
+    /**
+     * Preço de venda no balcão: o valor final (já com o desconto do
+     * cadastro) quando existir, senão o preço cheio.
+     */
+    public function salePrice(): float
+    {
+        $final = (float) $this->total_amount;
+
+        return $final > 0 ? $final : (float) $this->amount;
+    }
 
     public function hasCost(): bool
     {

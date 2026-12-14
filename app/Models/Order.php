@@ -59,6 +59,7 @@ class Order extends Model
     protected $fillable = [
         'uuid',
         'company_id',
+        'cash_register_session_id',
         'client_id',
         'coupon_id',
         'estimated_ready_at',
@@ -66,6 +67,8 @@ class Order extends Model
         'discount_amount',
         'fee_amount',
         'total_amount',
+        'received_amount',
+        'change_amount',
         'status',
         'channel',
         'payment_method',
@@ -90,6 +93,8 @@ class Order extends Model
         'discount_amount' => 'decimal:2',
         'fee_amount' => 'decimal:2',
         'total_amount' => 'decimal:2',
+        'received_amount' => 'decimal:2',
+        'change_amount' => 'decimal:2',
         'delivery_latitude' => 'float',
         'delivery_longitude' => 'float',
         'confirmed_at' => 'datetime',
@@ -104,6 +109,16 @@ class Order extends Model
     /**
      * Get the Company that owns this order.
      */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(OrderPayment::class);
+    }
+
+    public function cashRegisterSession(): BelongsTo
+    {
+        return $this->belongsTo(CashRegisterSession::class);
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);

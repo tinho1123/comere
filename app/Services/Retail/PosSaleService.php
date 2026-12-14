@@ -1,0 +1,383 @@
+<?php
+
+namespace App\Services\Retail;
+
+use App\Models\Client;
+use App\Models\Company;
+use App\Models\FavoredTransaction;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\OrderPayment;
+use App\Models\Product;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Venda de balcão feita pela Frente de Caixa (PDV) do módulo Varejo.
+ *
+ * O navegador manda só o que foi bipado (produto + quantidade), a forma de
+ * pagamento e, quando houver, desconto, valor recebido e cliente do fiado.
+ * Preço, estoque e regras do módulo são sempre conferidos aqui, nunca
+ * confiando nos valores que vêm da tela.
+ */
+class PosSaleService
+{
+    public const PAYMENT_FAVORED = 'favored';
+
+    public function __construct(private CashRegisterService $registers) {}
+
+    /**
+     * @param  array{items: array<int, array{product: string, quantity: int}>, payments?: array<int, array{method: string, amount?: float|null}>, payment_method?: string, discount_amount?: float|null, received_amount?: float|null, client?: string|null, client_name?: string|null}  $data
+     */
+    public function sell(Company $company, User $user, array $data): Order
+    {
+        $settings = $company->retailSettings();
+        $tenders = $this->normalizeTenders($data);
+        $methods = array_unique(array_column($tenders, 'method'));
+        $paymentMethod = count($methods) === 1 ? $methods[0] : null;
+
+        $register = $this->registers->currentFor($company, $user);
+
+        if (! $register && $settings->bool('require_open_register')) {
+            throw ValidationException::withMessages(['register' => 'Abra o caixa antes de vender.']);
+        }
+
+        $isFavored = in_array(self::PAYMENT_FAVORED, $methods, true);
+
+        if ($isFavored && count($methods) > 1) {
+            throw ValidationException::withMessages(['payments' => 'Fiado não pode ser combinado com outra forma de pagamento.']);
+        }
+        $client = null;
+        $clientName = null;
+
+        if ($isFavored) {
+            if (! $settings->bool('allow_favored')) {
+                throw ValidationException::withMessages(['payment_method' => 'Venda fiado está desativada nas configurações do Varejo.']);
+            }
+
+            [$client, $clientName] = $this->resolveFavoredClient($company, $data);
+        }
+
+        $quantities = $this->mergeQuantities($data['items'] ?? []);
+
+        return DB::transaction(function () use ($company, $user, $data, $settings, $tenders, $paymentMethod, $register, $isFavored, $client, $clientName, $quantities) {
+            $products = Product::where('company_id', $company->id)
+                ->whereIn('uuid', array_keys($quantities))
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('uuid');
+
+            $lines = [];
+            foreach ($quantities as $uuid => $quantity) {
+                $product = $products->get($uuid);
+
+                if (! $product || ! $product->active) {
+                    throw ValidationException::withMessages(['items' => 'Um dos produtos não está mais disponível. Remova e bipe de novo.']);
+                }
+
+                if ($settings->bool('block_without_stock') && ! $product->hasSufficientStock($quantity)) {
+                    throw ValidationException::withMessages([
+                        'items' => "Estoque insuficiente para \"{$product->name}\". Disponível: {$product->quantity}.",
+                    ]);
+                }
+
+                $unitPrice = ($isFavored && (float) $product->favored_price > 0)
+                    ? (float) $product->favored_price
+                    : $product->salePrice();
+
+                $lines[] = [
+                    'product' => $product,
+                    'quantity' => $quantity,
+                    'unit_price' => round($unitPrice, 2),
+                    'total' => round($unitPrice * $quantity, 2),
+                ];
+            }
+
+            $subtotal = round(array_sum(array_column($lines, 'total')), 2);
+            $discount = $this->validatedDiscount((float) ($data['discount_amount'] ?? 0), $subtotal, $settings->maxDiscountPercent());
+            // Acréscimo por forma de pagamento (cadastro do produto) só vale
+            // quando a venda é paga numa forma só.
+            $surcharge = ($isFavored || $paymentMethod === null) ? 0.0 : round(array_sum(array_map(
+                fn ($line) => $line['product']->getSurchargeFor($paymentMethod, $line['total'], $line['quantity']),
+                $lines
+            )), 2);
+            $total = round($subtotal - $discount + $surcharge, 2);
+
+            [$applied, $received, $change] = $this->resolvePayments($tenders, $total);
+
+            $order = Order::create([
+                'uuid' => (string) Str::uuid(),
+                'company_id' => $company->id,
+                'cash_register_session_id' => $register?->id,
+                'client_id' => $client?->id,
+                'subtotal' => $subtotal,
+                'discount_amount' => $discount,
+                'fee_amount' => $surcharge,
+                'total_amount' => $total,
+                'received_amount' => $received,
+                'change_amount' => $change,
+                'status' => Order::STATUS_DELIVERED,
+                'channel' => Order::CHANNEL_PRESENTIAL,
+                'payment_method' => $this->mainMethod($applied),
+                'notes' => 'PDV'.($user->name ? ' — '.$user->name : ''),
+                'confirmed_at' => now(),
+                'shipped_at' => now(),
+                'delivered_at' => now(),
+            ]);
+
+            // Fator para repartir o desconto da venda entre os itens do fiado,
+            // para que a soma das dívidas bata com o total cobrado.
+            $favoredFactor = $subtotal > 0 ? ($subtotal - $discount) / $subtotal : 1;
+
+            foreach ($lines as $line) {
+                /** @var Product $product */
+                $product = $line['product'];
+
+                OrderItem::create([
+                    'uuid' => (string) Str::uuid(),
+                    'order_id' => $order->id,
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'quantity' => $line['quantity'],
+                    'unit_price' => $line['unit_price'],
+                    'cost' => $product->cost,
+                    'discount_percent' => 0,
+                    'discount_amount' => 0,
+                    'total_amount' => $line['total'],
+                ]);
+
+                Product::decrementStockSafely($product->id, $line['quantity']);
+
+                if ($isFavored) {
+                    $favoredTotal = round($line['total'] * $favoredFactor, 2);
+
+                    FavoredTransaction::create([
+                        'company_id' => $company->id,
+                        'client_id' => $client?->id,
+                        'client_name' => $clientName,
+                        'product_id' => $product->id,
+                        'name' => $product->name,
+                        'quantity' => $line['quantity'],
+                        'amount' => $line['unit_price'],
+                        'total_amount' => $favoredTotal,
+                        'favored_total' => $favoredTotal,
+                        'favored_paid_amount' => 0,
+                        'order_id' => $order->id,
+                        'due_date' => now()->addDays($settings->favoredDueDays()),
+                        'active' => true,
+                    ]);
+                }
+            }
+
+            foreach ($applied as $method => $amount) {
+                OrderPayment::create([
+                    'company_id' => $company->id,
+                    'order_id' => $order->id,
+                    'method' => $method,
+                    'amount' => $amount,
+                ]);
+            }
+
+            return $order->load('items', 'payments');
+        });
+    }
+
+    /**
+     * @return array<string, int> uuid do produto => quantidade somada
+     */
+    private function mergeQuantities(array $items): array
+    {
+        $quantities = [];
+
+        foreach ($items as $item) {
+            $uuid = (string) ($item['product'] ?? '');
+            $quantity = (int) ($item['quantity'] ?? 0);
+
+            if ($uuid === '' || $quantity < 1) {
+                continue;
+            }
+
+            $quantities[$uuid] = ($quantities[$uuid] ?? 0) + $quantity;
+        }
+
+        if ($quantities === []) {
+            throw ValidationException::withMessages(['items' => 'Bipe pelo menos um produto.']);
+        }
+
+        return $quantities;
+    }
+
+    private function validatedDiscount(float $discount, float $subtotal, float $maxPercent): float
+    {
+        $discount = round(max(0.0, $discount), 2);
+
+        if ($discount === 0.0) {
+            return 0.0;
+        }
+
+        $max = round($subtotal * $maxPercent / 100, 2);
+
+        if ($discount > $max) {
+            $limit = number_format($maxPercent, 0, ',', '.');
+
+            throw ValidationException::withMessages([
+                'discount_amount' => $maxPercent > 0
+                    ? "Desconto acima do permitido ({$limit}% = R$ ".number_format($max, 2, ',', '.').').'
+                    : 'Desconto não está liberado nas configurações do Varejo.',
+            ]);
+        }
+
+        return $discount;
+    }
+
+    /**
+     * Aceita o formato novo (lista de pagamentos) e o antigo (uma forma só).
+     *
+     * @return array<int, array{method: string, amount: float|null}>
+     */
+    private function normalizeTenders(array $data): array
+    {
+        $raw = $data['payments'] ?? null;
+
+        if (! $raw && ! empty($data['payment_method'])) {
+            $raw = [['method' => $data['payment_method'], 'amount' => $data['payment_method'] === Order::PAYMENT_CASH ? ($data['received_amount'] ?? null) : null]];
+        }
+
+        $tenders = [];
+        foreach ((array) $raw as $tender) {
+            $method = (string) ($tender['method'] ?? '');
+
+            if (! array_key_exists($method, Order::paymentOptions())) {
+                throw ValidationException::withMessages(['payments' => 'Forma de pagamento inválida.']);
+            }
+
+            $amount = $tender['amount'] ?? null;
+            $amount = ($amount === null || $amount === '') ? null : round((float) $amount, 2);
+
+            if ($amount !== null && $amount <= 0) {
+                throw ValidationException::withMessages(['payments' => 'Valor de pagamento inválido.']);
+            }
+
+            $tenders[] = ['method' => $method, 'amount' => $amount];
+        }
+
+        if ($tenders === []) {
+            throw ValidationException::withMessages(['payments' => 'Escolha a forma de pagamento.']);
+        }
+
+        if (count($tenders) > 6) {
+            throw ValidationException::withMessages(['payments' => 'Máximo de 6 pagamentos por venda.']);
+        }
+
+        return $tenders;
+    }
+
+    /**
+     * Distribui o total entre as formas informadas.
+     * - Um pagamento sem valor cobre o que faltar.
+     * - Só o dinheiro pode passar do total (gera troco).
+     *
+     * @return array{0: array<string, float>, 1: float|null, 2: float|null} [valor aplicado por forma, recebido em dinheiro, troco]
+     */
+    private function resolvePayments(array $tenders, float $total): array
+    {
+        $open = array_values(array_filter($tenders, fn ($t) => $t['amount'] === null));
+
+        if (count($open) > 1) {
+            throw ValidationException::withMessages(['payments' => 'Informe o valor de cada forma de pagamento.']);
+        }
+
+        $informed = round(array_sum(array_map(fn ($t) => (float) $t['amount'], $tenders)), 2);
+        $cashTendered = round(array_sum(array_map(fn ($t) => $t['method'] === Order::PAYMENT_CASH ? (float) $t['amount'] : 0, $tenders)), 2);
+
+        if ($open) {
+            $rest = round($total - $informed, 2);
+
+            if ($rest < 0) {
+                throw ValidationException::withMessages(['payments' => 'Os pagamentos passam do total da venda.']);
+            }
+
+            foreach ($tenders as $i => $t) {
+                if ($t['amount'] === null) {
+                    $tenders[$i]['amount'] = $rest;
+                    if ($t['method'] === Order::PAYMENT_CASH) {
+                        $cashTendered = round($cashTendered + $rest, 2);
+                    }
+                }
+            }
+            $informed = round($informed + $rest, 2);
+        }
+
+        if ($informed + 0.001 < $total) {
+            throw ValidationException::withMessages([
+                'payments' => 'Falta receber R$ '.number_format($total - $informed, 2, ',', '.').'.',
+            ]);
+        }
+
+        $change = round($informed - $total, 2);
+
+        if ($change > 0 && $change > $cashTendered + 0.001) {
+            throw ValidationException::withMessages(['payments' => 'Só o pagamento em dinheiro pode passar do total (troco).']);
+        }
+
+        $applied = [];
+        foreach ($tenders as $t) {
+            $applied[$t['method']] = round(($applied[$t['method']] ?? 0) + (float) $t['amount'], 2);
+        }
+
+        if ($change > 0) {
+            $applied[Order::PAYMENT_CASH] = round($applied[Order::PAYMENT_CASH] - $change, 2);
+        }
+
+        $applied = array_filter($applied, fn ($amount) => $amount > 0);
+
+        if ($applied === [] && $total > 0) {
+            throw ValidationException::withMessages(['payments' => 'Escolha a forma de pagamento.']);
+        }
+
+        if ($applied === []) {
+            $applied = [$tenders[0]['method'] => 0.0];
+        }
+
+        $hasCash = $cashTendered > 0;
+
+        return [$applied, $hasCash ? $cashTendered : null, $hasCash ? $change : null];
+    }
+
+    private function mainMethod(array $applied): string
+    {
+        arsort($applied);
+
+        return (string) array_key_first($applied);
+    }
+
+    /**
+     * @return array{0: Client|null, 1: string}
+     */
+    private function resolveFavoredClient(Company $company, array $data): array
+    {
+        $clientUuid = $data['client'] ?? null;
+
+        if ($clientUuid) {
+            $client = Client::where('uuid', $clientUuid)
+                ->whereHas('companies', fn ($q) => $q->where('companies.id', $company->id))
+                ->first();
+
+            if (! $client) {
+                throw ValidationException::withMessages(['client' => 'Cliente não encontrado nesta loja.']);
+            }
+
+            return [$client, $client->name];
+        }
+
+        $name = trim((string) ($data['client_name'] ?? ''));
+
+        if ($name === '') {
+            throw ValidationException::withMessages(['client' => 'Informe o cliente do fiado.']);
+        }
+
+        return [null, mb_substr($name, 0, 120)];
+    }
+}

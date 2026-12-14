@@ -71,6 +71,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandName('Painel do administrador')
             ->defaultThemeMode(ThemeMode::Dark)
             ->navigationGroups([
+                NavigationGroup::make('Varejo')->collapsible(),
                 NavigationGroup::make('Mesas')->collapsible(),
                 NavigationGroup::make('Vendas')->collapsible(),
                 NavigationGroup::make('Gestão')->collapsible()->collapsed(),

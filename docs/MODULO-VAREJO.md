@@ -1,0 +1,51 @@
+# Módulo Varejo (mercadinho / loja de balcão)
+
+Liga por empresa em **Configurações › Módulo Varejo**. Quando ativo, aparece o grupo **Varejo** no menu.
+
+## O que tem
+
+| Parte | Onde | Notas |
+|---|---|---|
+| Parâmetros do módulo | `companies.retail_enabled` + `companies.retail_settings` (JSON) — `App\Support\RetailSettings` | Toda chave tem padrão em `RetailSettings::DEFAULTS` |
+| Código de barras | `products.barcode` (único por empresa) — `App\Rules\Barcode` | GTIN (8/12/13/14 dígitos) valida dígito verificador; outros formatos = código interno |
+| Importar produtos | Produtos › **Importar planilha** — `App\Services\Retail\ProductCsvImporter` | CSV com `;` ou `,`, UTF-8 ou Windows-1252, números BR. Atualiza pelo código de barras (ou nome) |
+| Frente de Caixa (PDV) | Varejo › **Frente de Caixa** — `PointOfSale` + `PosController` + `PosSaleService` | Tela cheia, operada só pelo teclado (ver abaixo) |
+| Pagamentos da venda | `order_payments` — `OrderPayment` | Uma venda pode ter várias formas; no dinheiro, o valor já sem o troco |
+| Caixa | Varejo › **Caixas** — `CashRegisterSession` + `CashRegisterService` | Abertura com troco, fechamento com contado x esperado |
+| Cupom | `GET /admin/pdv/{company}/cupom/{order}` — `resources/views/retail/receipt.blade.php` | 80 mm, **não fiscal** |
+
+## Teclado (sem mouse)
+
+Funciona como os PDVs de supermercado: uma **linha de comando** sempre focada, cujo título diz o que o caixa está pedindo, e uma tecla para cada função. Funciona também com teclado programável de PDV (basta programar as teclas abaixo).
+
+| Tecla | Função |
+|---|---|
+| `Enter` | Lança o código digitado/bipado |
+| `3*código` | Lança 3 unidades (também `3*` e depois bipar) |
+| `F2` | Consulta preço sem lançar |
+| `F3` | Busca pelo nome (↑ ↓ e Enter) |
+| `F4` ou `−` | Cancela item pelo número (Enter = último). O item fica riscado na lista |
+| `F5` | Cancela a venda inteira (Enter confirma, Esc volta) |
+| `F6` | Desconto na venda (`5`, `5,50` ou `10%`) |
+| `F7` | Reimprime o último cupom |
+| `F8` | Identifica o cliente (fiado) |
+| `F9` | Menu: 1 fechar caixa · 2 reimprimir · 3 sair · 4 tema claro/escuro |
+| `F10` ou `+` | Pagamento: `1`–`5` escolhe a forma, Enter sem valor = o que falta, `Backspace` tira o último pagamento. Fecha sozinho quando o total é coberto |
+| `F1` | Ajuda |
+
+**Tema claro e escuro:** o PDV abre no tema do painel e pode ser trocado em `F9` › `4`. A escolha fica salva no computador do caixa.
+
+Dica: abra o PDV em tela cheia (F11 do navegador, ou atalho do Chrome com `--kiosk`).
+
+## Regras do PDV
+
+- Preço, estoque e desconto sempre conferidos no servidor; a tela só manda produto + quantidade.
+- Venda gera `Order` presencial já entregue, com `cash_register_session_id`, `received_amount` e `change_amount`.
+- Fiado cria um `FavoredTransaction` por item (com o desconto repartido) — aparece na tela de Fiado.
+- Dinheiro esperado no fechamento = troco inicial + dinheiro aplicado nas vendas (já sem troco).
+- Pagamento dividido: só o dinheiro pode passar do total (troco); fiado não combina com outra forma.
+- `orders.payment_method` guarda a forma de maior valor. O relatório de vendas por forma de pagamento ainda lê esse campo, então uma venda dividida aparece inteira na forma principal — o fechamento de caixa usa `order_payments` e está correto.
+
+## Fora deste módulo (por enquanto)
+
+NFC-e (#94), produtos por peso/balança (#93), Pix QR dinâmico/TEF (#95), entrada por XML (#96), validade/lotes (#97), sangria/suprimento.

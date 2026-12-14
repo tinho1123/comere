@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources;
 use App\Filament\Admin\Resources\ProductResource\Pages;
 use App\Models\Product;
 use App\Models\ProductSubcategory;
+use App\Rules\Barcode;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Facades\Filament;
@@ -48,6 +49,19 @@ class ProductResource extends Resource
                     ->required()
                     ->maxLength(255)
                     ->extraAttributes(['data-tour' => 'produto-nome']),
+                Forms\Components\TextInput::make('barcode')
+                    ->label('Código de barras (EAN)')
+                    ->placeholder('Bipe o produto ou digite o código')
+                    ->helperText('Opcional. Usado para vender bipando no PDV do módulo Varejo.')
+                    ->maxLength(32)
+                    ->prefixIcon('heroicon-o-qr-code')
+                    ->rule(new Barcode)
+                    ->unique(
+                        ignoreRecord: true,
+                        modifyRuleUsing: fn ($rule) => $rule->where('company_id', Filament::getTenant()?->id),
+                    )
+                    ->validationMessages(['unique' => 'Já existe um produto com este código de barras.'])
+                    ->extraInputAttributes(['autocomplete' => 'off', 'inputmode' => 'numeric']),
                 Forms\Components\Textarea::make('description')
                     ->label('Descrição')
                     ->required()
@@ -265,6 +279,12 @@ class ProductResource extends Resource
                 Tables\Columns\TextColumn::make('name')
                     ->label('Nome')
                     ->searchable(),
+                Tables\Columns\TextColumn::make('barcode')
+                    ->label('Código de barras')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->copyable()
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('amount')
                     ->label('Preço')
                     ->money('BRL')

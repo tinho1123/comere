@@ -10,7 +10,14 @@ return new class extends Migration
     public function up(): void
     {
         if (DB::getDriverName() === 'sqlite') {
-            return; // SQLite não enforça NOT NULL em FK por padrão
+            // SQLite (suite de testes) enforça NOT NULL: recria a coluna como
+            // nullable para refletir o MySQL de produção (venda de balcão/PDV
+            // sem cliente identificado).
+            Schema::table('orders', function (Blueprint $table) {
+                $table->unsignedBigInteger('client_id')->nullable()->change();
+            });
+
+            return;
         }
 
         Schema::table('orders', function (Blueprint $table) {
