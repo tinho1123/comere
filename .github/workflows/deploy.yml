@@ -74,6 +74,10 @@ jobs:
             echo "→ Criando estrutura de diretórios..."
             mkdir -p public/storage/store storage/framework/cache storage/framework/sessions storage/framework/views storage/logs
 
+            if ! $PHP -m | grep -qi '^soap$'; then
+              echo "::warning::Extensão soap do PHP desligada: a NFC-e não emite. Ative em hPanel → Configuração do PHP → Extensões."
+            fi
+
             echo "→ Executando migrations..."
             $PHP artisan migrate --force
 

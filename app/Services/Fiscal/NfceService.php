@@ -121,7 +121,7 @@ class NfceService
      * Transmite as notas emitidas em contingência (rodar a cada poucos
      * minutos pelo agendador). Devolve quantas foram autorizadas.
      */
-    public function transmitPending(?Company $company = null): int
+    public function transmitPending(?Company $company = null, int $limit = 100): int
     {
         $authorized = 0;
 
@@ -129,7 +129,7 @@ class NfceService
             ->whereIn('status', [FiscalDocument::STATUS_CONTINGENCY, FiscalDocument::STATUS_PENDING])
             ->when($company, fn ($q) => $q->where('company_id', $company->id))
             ->orderBy('id')
-            ->limit(100)
+            ->limit($limit)
             ->get()
             ->each(function (FiscalDocument $doc) use (&$authorized) {
                 try {
