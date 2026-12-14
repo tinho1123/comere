@@ -68,6 +68,21 @@ class Company extends Model
         return new RetailSettings($this->retail_settings);
     }
 
+    public function fiscalSetting(): HasOne
+    {
+        return $this->hasOne(CompanyFiscalSetting::class);
+    }
+
+    public function fiscalDocuments(): HasMany
+    {
+        return $this->hasMany(FiscalDocument::class);
+    }
+
+    public function purchaseInvoices(): HasMany
+    {
+        return $this->hasMany(PurchaseInvoice::class);
+    }
+
     public function cashRegisterSessions(): HasMany
     {
         return $this->hasMany(CashRegisterSession::class);

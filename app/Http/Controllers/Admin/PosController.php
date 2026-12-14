@@ -8,12 +8,16 @@ use App\Models\CashRegisterSession;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\FavoredTransaction;
+use App\Models\FiscalDocument;
 use App\Models\Order;
 use App\Models\Product;
 use App\Rules\Barcode;
+use App\Services\Fiscal\NfceService;
 use App\Services\Retail\CashRegisterService;
 use App\Services\Retail\PosSaleService;
 use App\Services\Retail\ProductCsvImporter;
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -30,6 +34,7 @@ class PosController extends Controller
     public function __construct(
         private CashRegisterService $registers,
         private PosSaleService $sales,
+        private NfceService $nfce,
     ) {}
 
     public function state(Request $request, Company $company): JsonResponse
@@ -43,6 +48,7 @@ class PosController extends Controller
             'data' => [
                 'register' => $register ? $this->formatRegister($register) : null,
                 'settings' => $company->retailSettings()->toArray(),
+                'fiscal' => $this->fiscalState($company),
                 // Ordem pensada para o balcão: as formas mais usadas primeiro.
                 'payment_methods' => collect([Order::PAYMENT_CASH, Order::PAYMENT_PIX, Order::PAYMENT_DEBIT, Order::PAYMENT_CREDIT, PosSaleService::PAYMENT_FAVORED])
                     ->reject(fn ($key) => $key === PosSaleService::PAYMENT_FAVORED && ! $company->retailSettings()->bool('allow_favored'))
@@ -148,7 +154,23 @@ class PosController extends Controller
             'received_amount' => ['nullable', 'numeric', 'min:0'],
             'client' => ['nullable', 'string'],
             'client_name' => ['nullable', 'string', 'max:120'],
+            'cpf' => ['nullable', 'string', 'max:14'],
         ]);
+
+        $fiscalActive = $this->nfce->isActive($company);
+        $cpf = $this->normalizeCpf($data['cpf'] ?? null);
+
+        if ($fiscalActive) {
+            $products = Product::where('company_id', $company->id)
+                ->whereIn('uuid', collect($data['items'])->pluck('product')->unique())
+                ->get(['id', 'name', 'ncm']);
+
+            if ($missing = $this->nfce->productsMissingFiscalData($products)) {
+                throw ValidationException::withMessages([
+                    'items' => 'Sem NCM no cadastro (a NFC-e seria recusada): '.implode(', ', $missing).'. Cadastre o NCM e lance de novo.',
+                ]);
+            }
+        }
 
         try {
             $order = $this->sales->sell($company, $request->user(), $data);
@@ -158,6 +180,17 @@ class PosController extends Controller
             Log::error('Falha ao registrar venda no PDV', ['message' => $e->getMessage(), 'company_id' => $company->id]);
 
             return response()->json(['success' => false, 'message' => 'Não foi possível registrar a venda. Tente de novo.'], 500);
+        }
+
+        // A venda já está gravada; a nota nunca desfaz a venda. Sem SEFAZ,
+        // sai em contingência; erro de cadastro fica como rejeitada para corrigir.
+        $fiscal = null;
+        if ($fiscalActive) {
+            try {
+                $fiscal = $this->nfce->issue($order, $cpf);
+            } catch (\Throwable $e) {
+                Log::error('NFC-e: falha inesperada ao emitir', ['order_id' => $order->id, 'company_id' => $company->id, 'error' => $e->getMessage()]);
+            }
         }
 
         $register = $this->registers->currentFor($company, $request->user());
@@ -173,8 +206,11 @@ class PosController extends Controller
                     'change_amount' => $order->change_amount !== null ? (float) $order->change_amount : null,
                     'payment_method' => $order->payment_method,
                     'payments' => $order->payments->map(fn ($p) => ['method' => $p->method, 'amount' => (float) $p->amount])->values(),
-                    'receipt_url' => route('admin.pos.receipt', ['company' => $company->uuid, 'order' => $order->uuid]),
+                    'receipt_url' => $fiscal?->isValidForCustomer()
+                        ? route('admin.pos.danfce', ['company' => $company->uuid, 'document' => $fiscal->uuid])
+                        : route('admin.pos.receipt', ['company' => $company->uuid, 'order' => $order->uuid]),
                 ],
+                'fiscal' => $fiscalActive ? $this->formatFiscal($fiscal) : null,
                 'register' => $register ? $this->formatRegister($register) : null,
             ],
         ], 201);
@@ -224,6 +260,29 @@ class PosController extends Controller
         ]);
     }
 
+    /**
+     * DANFCE: o cupom da NFC-e (80 mm) com QR Code de consulta.
+     */
+    public function danfce(Company $company, FiscalDocument $document): View
+    {
+        $this->authorizeRetail($company);
+        abort_unless($document->company_id === $company->id, 404);
+
+        $order = $document->order?->load('items', 'payments');
+        abort_unless($order, 404);
+
+        return view('retail.danfce', [
+            'company' => $company,
+            'document' => $document,
+            'order' => $order,
+            'settings' => $this->nfce->settingsFor($company),
+            'cpf' => preg_match('/<dest>.*?<CPF>(\d{11})<\/CPF>/s', (string) $document->xml, $m) ? $m[1] : null,
+            'qrSvg' => $document->qr_code_url
+                ? (new QRCode(new QROptions(['outputType' => 'svg', 'outputBase64' => false, 'addQuietzone' => false])))->render($document->qr_code_url)
+                : null,
+        ]);
+    }
+
     public function receipt(Company $company, Order $order): View
     {
         $this->authorizeRetail($company);
@@ -246,6 +305,73 @@ class PosController extends Controller
         ]);
     }
 
+    private function fiscalState(Company $company): array
+    {
+        $settings = $this->nfce->settingsFor($company);
+
+        return [
+            'active' => (bool) $settings?->canIssue(),
+            'environment' => $settings?->environment,
+            'pending' => FiscalDocument::where('company_id', $company->id)
+                ->whereIn('status', [FiscalDocument::STATUS_CONTINGENCY, FiscalDocument::STATUS_REJECTED])
+                ->count(),
+        ];
+    }
+
+    private function formatFiscal(?FiscalDocument $doc): array
+    {
+        if (! $doc) {
+            return ['status' => 'error', 'message' => 'A NFC-e não foi emitida. Veja em Notas Fiscais (NFC-e).'];
+        }
+
+        return [
+            'status' => $doc->status,
+            'number' => $doc->number,
+            'series' => $doc->series,
+            'access_key' => $doc->access_key,
+            'message' => match ($doc->status) {
+                FiscalDocument::STATUS_AUTHORIZED => 'NFC-e nº '.$doc->number.' autorizada.',
+                FiscalDocument::STATUS_CONTINGENCY => 'NFC-e nº '.$doc->number.' emitida em contingência (sem internet/SEFAZ). Será transmitida sozinha.',
+                default => 'NFC-e não autorizada: '.$doc->status_message,
+            },
+        ];
+    }
+
+    /** CPF só com números, ou null. Recusa CPF inválido. */
+    private function normalizeCpf(?string $cpf): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $cpf);
+
+        if ($digits === '') {
+            return null;
+        }
+
+        if (! self::validCpf($digits)) {
+            throw ValidationException::withMessages(['cpf' => 'CPF inválido.']);
+        }
+
+        return $digits;
+    }
+
+    public static function validCpf(string $cpf): bool
+    {
+        if (strlen($cpf) !== 11 || preg_match('/^(\d)\1{10}$/', $cpf)) {
+            return false;
+        }
+
+        for ($t = 9; $t < 11; $t++) {
+            $sum = 0;
+            for ($i = 0; $i < $t; $i++) {
+                $sum += (int) $cpf[$i] * (($t + 1) - $i);
+            }
+            if ((int) $cpf[$t] !== ((10 * $sum) % 11) % 10) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private function authorizeRetail(Company $company): void
     {
         abort_unless(auth()->user()?->canAccessTenant($company), 403);
@@ -262,6 +388,7 @@ class PosController extends Controller
             'favored_price' => $product->favored_price !== null && (float) $product->favored_price > 0 ? (float) $product->favored_price : null,
             'stock' => (int) $product->quantity,
             'image_url' => $product->image ? asset('storage/'.$product->image) : null,
+            'fiscal_ok' => (bool) preg_match('/^\d{8}$/', (string) $product->ncm),
             'barcode_is_gtin' => $product->barcode ? Barcode::looksLikeGtin($product->barcode) : false,
         ];
     }

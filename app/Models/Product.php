@@ -30,6 +30,12 @@ class Product extends Model
     protected $fillable = [
         'name',
         'barcode',
+        'ncm',
+        'cest',
+        'cfop',
+        'tax_code',
+        'icms_rate',
+        'origin',
         'description',
         'amount',
         'discounts',

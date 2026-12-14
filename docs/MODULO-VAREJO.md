@@ -49,4 +49,42 @@ Dica: abra o PDV em tela cheia (F11 do navegador, ou atalho do Chrome com `--kio
 
 ## Fora deste módulo (por enquanto)
 
-NFC-e (#94), produtos por peso/balança (#93), Pix QR dinâmico/TEF (#95), entrada por XML (#96), validade/lotes (#97).
+Produtos por peso/balança (#93), Pix QR dinâmico/TEF (#95), validade/lotes (#97).
+
+# Entrada de mercadoria por XML da NF-e (#96)
+
+**Estoque › Entrada por XML** (para qualquer loja, não só Varejo).
+
+1. **Importar XML da nota**: o arquivo `.xml` que o fornecedor manda (aceita `<nfeProc>` ou `<NFe>`, modelo 55). O fornecedor é achado pelo CNPJ, ou criado. A nota fica como rascunho e o XML é guardado em `storage/app/nfe-entrada/{empresa}/{chave}.xml`.
+2. **Conferir**: cada item já vem vinculado quando possível, nesta ordem:
+   1. o vínculo usado da última vez com o mesmo fornecedor e o mesmo código (`supplier_product_links`);
+   2. o EAN da unidade (`cEANTrib`);
+   3. o EAN da embalagem (`cEAN`).
+   Unidades por embalagem vêm de `qTrib ÷ qCom`: "2 CX" com "12 UN" tributáveis dá 6 por caixa. Item sem vínculo vira "Criar produto novo", que pede preço de venda (o sistema sugere custo + 30%).
+3. **Dar entrada no estoque**: soma as unidades, atualiza o custo (último custo ou custo médio), cria os produtos novos, lembra os vínculos e marca como recebido o pedido ao fornecedor em aberto daquele produto (sem somar o estoque de novo).
+
+O custo de cada unidade inclui produto − desconto + frete, seguro, outras despesas, IPI e ICMS-ST, rateados pela quantidade. A mesma nota (chave de acesso) não entra duas vezes. O XML é lido sem DTD nem acesso à rede.
+
+## NFC-e (nota fiscal do consumidor)
+
+A NFC-e é emitida automaticamente ao finalizar cada venda no PDV, **depois** que a loja preenche a configuração em *Configurações → Nota Fiscal (NFC-e)*. Até lá, o PDV continua imprimindo só o cupom não fiscal.
+
+**O que a loja precisa informar (a emissão só liga com tudo preenchido):**
+
+- CNPJ, inscrição estadual, razão social, endereço e código IBGE da cidade (Cabo Frio: 3300704)
+- Regime tributário e tributação padrão (CFOP, CSOSN/CST) — confirmar com o contador
+- Certificado digital **A1** (.pfx) e senha — guardados criptografados com a `APP_KEY`
+- CSC e ID do CSC (gerados no portal da SEFAZ-RJ, um para homologação e outro para produção)
+- Série e próximo número (se já emitiam em outro sistema, continuar a numeração ou usar outra série)
+
+**Fluxo no PDV:** F10 → "CPF na nota?" (Enter vazio = sem CPF) → formas de pagamento → nota autorizada e DANFCE impresso com QR Code. Produto sem NCM não entra na venda enquanto a NFC-e estiver ativa.
+
+**Sem internet / SEFAZ fora:** a nota sai em contingência offline (tpEmis 9), o cupom é impresso com o aviso e o comando `fiscal:transmit-pending` (agendado a cada 5 minutos) transmite quando a conexão volta. A SEFAZ exige transmissão em até 24 h; a tela *Notas Fiscais (NFC-e)* alerta as pendentes há mais de 20 h.
+
+**Cancelamento:** cancelar a venda no PDV (F9 → 4) cancela a NFC-e na SEFAZ. No RJ o prazo é de 30 minutos; depois disso o PDV recusa e o cancelamento é feito no portal da SEFAZ.
+
+**Contador:** *Notas Fiscais (NFC-e) → XMLs do mês* baixa um .zip com os XMLs autorizados e os cancelamentos.
+
+**Servidor:** precisa da extensão `soap` do PHP (`apt install php8.4-soap` na VPS) e do agendador (`php artisan schedule:run` no cron a cada minuto).
+
+**Ainda não coberto:** valor aproximado dos tributos por item (tabela IBPT, Lei 12.741), FECP/ICMS-ST para regime normal e IBS/CBS da reforma tributária.
