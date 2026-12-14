@@ -155,6 +155,8 @@
                 highlight: null,
                 lastSale: null,
                 lastClosed: null,
+                fiscal: { active: false, environment: null, pending: 0 },
+                cpf: null,
                 overlay: null,
                 busy: false,
                 now: new Date(),
@@ -221,7 +223,7 @@
                 get needsRegister() { return !this.register && this.settings.require_open_register; },
                 get status() {
                     if (this.needsRegister) return ['CAIXA FECHADO', 'closed'];
-                    if (this.mode === 'pay' || this.mode === 'payAmount') return ['PAGAMENTO', 'pay'];
+                    if (['cpf', 'pay', 'payAmount'].includes(this.mode)) return ['PAGAMENTO', 'pay'];
                     return this.activeLines.length ? ['VENDA EM ANDAMENTO', 'sale'] : ['CAIXA LIVRE', 'free'];
                 },
 
@@ -235,6 +237,7 @@
                         cancelItem: 'Número do item a cancelar',
                         discount: 'Desconto na venda (valor ou %)',
                         client: 'Cliente do fiado (nome)',
+                        cpf: 'CPF na nota?',
                         pay: 'Forma de pagamento (1 a ' + this.methods.length + ')',
                         payAmount: 'Valor em ' + this.methodLabel(this.payMethod),
                         confirmCancel: 'Cancelar a venda inteira?',
@@ -255,6 +258,7 @@
                         cancelItem: 'Enter sem número cancela o último item  ·  Esc volta',
                         discount: 'Ex.: 5 ou 5,50 ou 10%  ·  0 tira o desconto  ·  Esc volta',
                         client: '↑ ↓ escolhe um cadastrado  ·  Enter usa o nome digitado  ·  Esc volta',
+                        cpf: 'Digite o CPF e Enter  ·  Enter vazio = sem CPF  ·  Esc volta aos itens',
                         pay: 'Tecle o número da forma  ·  Backspace tira o último pagamento  ·  Esc volta aos itens',
                         payAmount: 'Enter sem valor = ' + this.money(Math.max(this.remaining, 0)) + '  ·  Esc volta',
                         confirmCancel: 'Enter = SIM, cancelar  ·  Esc = NÃO, continuar a venda',
@@ -284,8 +288,10 @@
                     try {
                         const { data } = await this.request(this.config.urls.state);
                         this.register = data.register; this.settings = data.settings; this.methods = data.payment_methods;
+                        this.fiscal = data.fiscal || this.fiscal;
+                        if (this.fiscal.pending) this.say(this.fiscal.pending + ' NFC-e pendente(s) de transmissão. Veja em Notas Fiscais.', 'err');
                         if (this.needsRegister) { this.go('open'); this.say('Caixa fechado. Informe o troco inicial para começar.', 'info'); }
-                        else this.say('Caixa livre.', 'ok');
+                        else if (!this.fiscal.pending) this.say('Caixa livre.', 'ok');
                     } catch (e) { this.say(e.message, 'err'); }
                 },
 
@@ -360,6 +366,7 @@
                     if (k === 'Escape') {
                         e.preventDefault();
                         if (this.mode === 'payAmount') { this.payMethod = null; this.go('pay'); return; }
+                        if (this.mode === 'cpf') { this.cpf = null; this.go('sale'); this.say('Continue lançando itens.', 'info'); return; }
                         if (this.mode === 'client' && this._returnTo === 'pay') { this._returnTo = null; this.go('pay'); return; }
                         if (this.mode !== 'sale') { this._qty = null; this.go('sale'); return; }
                         this.input = '';
@@ -404,6 +411,7 @@
                         case 'discount': return this.applyDiscount(raw);
                         case 'client': return this.pickClient(raw);
                         case 'payAmount': return this.addPayment(raw);
+                        case 'cpf': return this.setCpf(raw);
                         case 'close': return this.closeRegister(raw);
                         case 'movAmount': {
                             const v = this.num(raw);
@@ -439,6 +447,11 @@
                 },
 
                 addLine(p, qty) {
+                    if (this.fiscal.active && p.fiscal_ok === false) {
+                        this.beep(false);
+                        this.say('"' + p.name + '" está sem NCM no cadastro e não pode sair na NFC-e. Peça para cadastrar o NCM do produto.', 'err');
+                        return;
+                    }
                     const n = ++this.seq;
                     this.lines.push({ n, uuid: p.uuid, name: p.name, barcode: p.barcode, price: p.price, favored_price: p.favored_price, stock: p.stock, quantity: qty, canceled: false, fresh: true });
                     setTimeout(() => { const l = this.lines.find(x => x.n === n); if (l) l.fresh = false; }, 800);
@@ -499,9 +512,28 @@
                 startPayment() {
                     if (!this.activeLines.length) { this.say('Nenhum item na venda.', 'err'); return; }
                     if (this.needsRegister) { this.say('Abra o caixa antes de vender.', 'err'); return; }
-                    this.payments = []; this.payMethod = null; this.go('pay');
+                    this.payments = []; this.payMethod = null; this.cpf = null;
+                    if (this.fiscal.active) { this.go('cpf'); this.say('Total ' + this.money(this.total) + '. CPF na nota?', 'info'); return; }
+                    this.go('pay');
                     this.say('Total ' + this.money(this.total) + '. Tecle a forma de pagamento.', 'info');
                 },
+                setCpf(raw) {
+                    const d = raw.replace(/\D/g, '');
+                    if (d && !this.validCpf(d)) { this.beep(false); this.say('CPF inválido. Confira ou Enter vazio para seguir sem CPF.', 'err'); this.input = ''; return; }
+                    this.cpf = d || null;
+                    this.go('pay');
+                    this.say((this.cpf ? 'CPF ' + this.formatCpf(this.cpf) + ' na nota. ' : '') + 'Total ' + this.money(this.total) + '. Tecle a forma de pagamento.', 'info');
+                },
+                validCpf(c) {
+                    if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
+                    for (let t = 9; t < 11; t++) {
+                        let sum = 0;
+                        for (let i = 0; i < t; i++) sum += Number(c[i]) * (t + 1 - i);
+                        if (Number(c[t]) !== ((10 * sum) % 11) % 10) return false;
+                    }
+                    return true;
+                },
+                formatCpf(c) { return c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4'); },
                 choose(index) {
                     const m = this.methods[index];
                     if (!m) return;
@@ -535,12 +567,19 @@
                             discount_amount: this.discount || null,
                             client: this.client ? this.client.uuid : null,
                             client_name: !this.client && this.clientName ? this.clientName : null,
+                            cpf: this.cpf,
                         };
                         const { data } = await this.request(this.config.urls.sell, { method: 'POST', body: JSON.stringify(payload) });
                         this.register = data.register; this.lastSale = data.order;
                         this.reset();
                         this.overlay = 'done';
-                        this.say('Venda #' + data.order.number + ' registrada. Caixa livre.', 'ok');
+                        this.lastSale.fiscal = data.fiscal;
+                        if (data.fiscal && data.fiscal.status !== 'authorized') {
+                            this.fiscal.pending++;
+                            this.say('Venda #' + data.order.number + ' registrada. ' + data.fiscal.message, 'err');
+                        } else {
+                            this.say('Venda #' + data.order.number + ' registrada.' + (data.fiscal ? ' ' + data.fiscal.message : '') + ' Caixa livre.', 'ok');
+                        }
                         if (this.settings.auto_print_receipt) this.reprint();
                     } catch (e) {
                         this.beep(false); this.say(e.message, 'err');
@@ -549,7 +588,7 @@
                 },
 
                 reset() {
-                    this.lines = []; this.seq = 0; this.discount = 0; this.client = null; this.clientName = '';
+                    this.lines = []; this.seq = 0; this.discount = 0; this.client = null; this.clientName = ''; this.cpf = null;
                     this.payments = []; this.payMethod = null; this.go('sale');
                 },
                 toggleTheme() {
@@ -614,6 +653,8 @@
                 <p>Operador: <span x-text="config.operatorName"></span></p>
             </div>
             <div class="pos-spacer"></div>
+            <div class="pos-status pay" x-show="fiscal.active && fiscal.environment == 2" title="NFC-e em homologação: notas sem valor fiscal">NFC-e TESTE</div>
+            <div class="pos-status closed" x-show="fiscal.pending > 0" x-text="fiscal.pending + ' NFC-e PENDENTE' + (fiscal.pending > 1 ? 'S' : '')"></div>
             <div class="pos-status" :class="status[1]" x-text="status[0]"></div>
             <div class="pos-meta" x-show="register">
                 Caixa aberto · <b x-text="register?.sales_count"></b> vendas<br>
@@ -756,6 +797,9 @@
                 </template>
                 <template x-if="!(lastSale && lastSale.change_amount > 0)">
                     <div class="huge" style="font-size:40px">Obrigado!</div>
+                </template>
+                <template x-if="lastSale && lastSale.fiscal">
+                    <p :style="lastSale.fiscal.status === 'authorized' ? 'color:var(--green);font-weight:700' : 'color:var(--amber);font-weight:700'" x-text="lastSale.fiscal.message"></p>
                 </template>
                 <p>Qualquer tecla para a próxima venda  ·  F7 reimprime o cupom</p>
             </div>

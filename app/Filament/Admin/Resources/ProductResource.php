@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\ProductResource\Pages;
+use App\Models\CompanyFiscalSetting;
 use App\Models\Product;
 use App\Models\ProductSubcategory;
 use App\Rules\Barcode;
@@ -164,6 +165,45 @@ class ProductResource extends Resource
                             ->nullable()
                             ->placeholder('Nenhuma'),
                     ]),
+                Schemas\Components\Section::make('Fiscal (NFC-e)')
+                    ->description('Necessário para emitir a nota do consumidor. O NCM vem na nota do fornecedor ou com o contador. CFOP e CSOSN/CST em branco usam o padrão da loja.')
+                    ->collapsible()
+                    ->collapsed(fn (?Product $record) => filled($record?->ncm))
+                    ->schema([
+                        Schemas\Components\Grid::make(3)->schema([
+                            Forms\Components\TextInput::make('ncm')
+                                ->label('NCM')
+                                ->mask('99999999')
+                                ->rule('regex:/^\d{8}$/')
+                                ->validationMessages(['regex' => 'O NCM tem 8 números.'])
+                                ->required(fn () => (bool) CompanyFiscalSetting::where('company_id', Filament::getTenant()?->id)->value('nfce_enabled'))
+                                ->helperText('8 números. Ex.: arroz 10063021.'),
+                            Forms\Components\TextInput::make('cest')
+                                ->label('CEST')
+                                ->mask('9999999')
+                                ->helperText('Só para produtos com substituição tributária.'),
+                            Forms\Components\Select::make('origin')
+                                ->label('Origem')
+                                ->options([0 => '0 — Nacional', 1 => '1 — Importado direto', 2 => '2 — Importado (mercado interno)'])
+                                ->default(0)
+                                ->selectablePlaceholder(false),
+                            Forms\Components\TextInput::make('cfop')
+                                ->label('CFOP')
+                                ->mask('9999')
+                                ->placeholder('Padrão da loja'),
+                            Forms\Components\TextInput::make('tax_code')
+                                ->label('CSOSN / CST')
+                                ->maxLength(3)
+                                ->placeholder('Padrão da loja')
+                                ->helperText('Simples: CSOSN (3 dígitos). Regime normal: CST (2).'),
+                            Forms\Components\TextInput::make('icms_rate')
+                                ->label('Alíquota ICMS (%)')
+                                ->numeric()->minValue(0)->maxValue(100)
+                                ->placeholder('Padrão da loja')
+                                ->helperText('Só regime normal.'),
+                        ]),
+                    ]),
+
                 Schemas\Components\Section::make('Reposição')
                     ->description('Usado na sugestão de reposição por fornecedor.')
                     ->schema([

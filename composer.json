@@ -2,7 +2,10 @@
     "name": "laravel/laravel",
     "type": "project",
     "description": "The skeleton application for the Laravel framework.",
-    "keywords": ["laravel", "framework"],
+    "keywords": [
+        "laravel",
+        "framework"
+    ],
     "license": "MIT",
     "require": {
         "php": "^8.2",
@@ -14,7 +17,9 @@
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.8",
         "minishlink/web-push": "^10.0",
-        "stripe/stripe-php": "^10.0"
+        "stripe/stripe-php": "^10.0",
+        "nfephp-org/sped-nfe": "^5.2",
+        "justinrainbow/json-schema": "^5.2"
     },
     "require-dev": {
         "fakerphp/faker": "^1.9.1",
@@ -63,11 +68,29 @@
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true,
-"allow-plugins": {
+        "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/nfephp-org/sped-nfe"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/nfephp-org/sped-common"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/nfephp-org/sped-gtin"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/jsonrainbow/json-schema"
+        }
+    ]
 }

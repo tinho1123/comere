@@ -35,4 +35,14 @@ return [
         'secret_key' => env('CLERK_SECRET_KEY'),
     ],
 
+    // Responsável técnico pelo sistema que emite a NFC-e (grupo infRespTec).
+    'nfce' => [
+        'responsible' => [
+            'cnpj' => env('NFCE_RESP_TEC_CNPJ'),
+            'contact' => env('NFCE_RESP_TEC_CONTACT'),
+            'email' => env('NFCE_RESP_TEC_EMAIL'),
+            'phone' => env('NFCE_RESP_TEC_PHONE'),
+        ],
+    ],
+
 ];
