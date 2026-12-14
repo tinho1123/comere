@@ -458,11 +458,15 @@ class NfceService
         }
     }
 
-    public function tools(CompanyFiscalSetting $settings): Tools
+    /**
+     * @param  int  $model  65 = NFC-e (venda); 55 = NF-e (notas de compra, Distribuição DF-e)
+     * @param  int|null  $environment  null = o ambiente configurado na loja
+     */
+    public function tools(CompanyFiscalSetting $settings, int $model = 65, ?int $environment = null): Tools
     {
         $config = [
             'atualizacao' => now()->format('Y-m-d H:i:s'),
-            'tpAmb' => (int) $settings->environment,
+            'tpAmb' => $environment ?? (int) $settings->environment,
             'razaosocial' => (string) $settings->legal_name,
             'cnpj' => preg_replace('/\D/', '', (string) $settings->cnpj),
             'siglaUF' => strtoupper((string) $settings->state),
@@ -473,7 +477,7 @@ class NfceService
         ];
 
         $tools = new Tools(json_encode($config), Certificate::readPfx(base64_decode((string) $settings->certificate), (string) $settings->certificate_password));
-        $tools->model(65);
+        $tools->model($model);
 
         // Em testes, a comunicação com a SEFAZ é simulada.
         if (app()->bound(SoapInterface::class)) {

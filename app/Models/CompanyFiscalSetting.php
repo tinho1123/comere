@@ -28,7 +28,7 @@ class CompanyFiscalSetting extends Model
         'tax_regime', 'street', 'number', 'complement', 'district', 'city', 'city_ibge_code', 'state', 'zip', 'phone',
         'csc_id', 'csc', 'certificate', 'certificate_password', 'certificate_cnpj', 'certificate_holder',
         'certificate_valid_until', 'nfce_series', 'nfce_next_number', 'default_cfop', 'default_csosn', 'default_cst',
-        'default_icms_rate', 'cancel_window_minutes',
+        'default_icms_rate', 'cancel_window_minutes', 'dfe_last_nsu', 'dfe_next_sync_at',
     ];
 
     protected $hidden = ['csc', 'certificate', 'certificate_password'];
@@ -45,6 +45,8 @@ class CompanyFiscalSetting extends Model
         'nfce_next_number' => 'integer',
         'default_icms_rate' => 'decimal:2',
         'cancel_window_minutes' => 'integer',
+        'dfe_last_nsu' => 'integer',
+        'dfe_next_sync_at' => 'datetime',
     ];
 
     public static function regimeOptions(): array
@@ -82,6 +84,38 @@ class CompanyFiscalSetting extends Model
      *
      * @return array<int, string>
      */
+    /**
+     * O que falta para buscar notas de compra na SEFAZ (Distribuição DF-e).
+     * Precisa só do certificado e do CNPJ/UF — não depende da NFC-e estar ligada.
+     *
+     * @return array<int, string>
+     */
+    public function dfeMissingRequirements(): array
+    {
+        $missing = [];
+
+        if (blank($this->cnpj)) {
+            $missing[] = 'CNPJ';
+        }
+
+        if (blank($this->state)) {
+            $missing[] = 'UF';
+        }
+
+        if (! $this->hasCertificate()) {
+            $missing[] = 'Certificado digital A1 e senha';
+        } elseif ($this->certificateExpired()) {
+            $missing[] = 'Certificado digital vencido em '.$this->certificate_valid_until->format('d/m/Y');
+        }
+
+        return $missing;
+    }
+
+    public function canUseDfe(): bool
+    {
+        return $this->dfeMissingRequirements() === [];
+    }
+
     public static function formatCnpj(?string $value): ?string
     {
         $d = preg_replace('/\D/', '', (string) $value);

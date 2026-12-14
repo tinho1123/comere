@@ -142,7 +142,7 @@ class NfceSettings extends Page implements HasForms
                 ])->columns(3),
 
             Section::make('Certificado digital A1')
-                ->description('O arquivo .pfx (ou .p12) e a senha. Fica guardado criptografado. Certificado A3 (cartão/token) não funciona em sistema na nuvem.')
+                ->description('O arquivo .pfx (ou .p12) e a senha. Fica guardado criptografado. Serve para emitir a NFC-e e para buscar na SEFAZ as notas de compra (entrada pelo código de barras do DANFE). Certificado A3 (cartão/token) não funciona em sistema na nuvem.')
                 ->schema([
                     FileUpload::make('certificate_file')
                         ->label(fn () => $this->settings()?->hasCertificate() ? 'Trocar certificado' : 'Arquivo do certificado')

@@ -14,6 +14,7 @@ class Kernel extends ConsoleKernel
     {
         $schedule->command('favored:remind-due-dates')->dailyAt('08:00');
         $schedule->command('fiscal:transmit-pending')->everyFiveMinutes()->withoutOverlapping();
+        $schedule->command('fiscal:fetch-incoming')->everyFiveMinutes()->withoutOverlapping();
     }
 
     /**

@@ -33,11 +33,13 @@ class PurchaseInvoiceResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-arrow-down';
 
-    protected static ?string $navigationLabel = 'Entrada por XML';
+    protected static ?string $navigationLabel = 'Entrada de notas';
 
     protected static ?string $modelLabel = 'Nota de entrada';
 
     protected static ?string $pluralModelLabel = 'Notas de entrada';
+
+    protected static bool $hasTitleCaseModelLabel = false;
 
     protected static ?int $navigationSort = 3;
 
