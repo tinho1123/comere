@@ -109,6 +109,11 @@ class Order extends Model
     /**
      * Get the Company that owns this order.
      */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(OrderPayment::class);
+    }
+
     public function cashRegisterSession(): BelongsTo
     {
         return $this->belongsTo(CashRegisterSession::class);

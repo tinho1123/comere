@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\FavoredTransaction;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -28,16 +29,14 @@ class PosSaleService
     public function __construct(private CashRegisterService $registers) {}
 
     /**
-     * @param  array{items: array<int, array{product: string, quantity: int}>, payment_method: string, discount_amount?: float|null, received_amount?: float|null, client?: string|null, client_name?: string|null}  $data
+     * @param  array{items: array<int, array{product: string, quantity: int}>, payments?: array<int, array{method: string, amount?: float|null}>, payment_method?: string, discount_amount?: float|null, received_amount?: float|null, client?: string|null, client_name?: string|null}  $data
      */
     public function sell(Company $company, User $user, array $data): Order
     {
         $settings = $company->retailSettings();
-        $paymentMethod = $data['payment_method'] ?? null;
-
-        if (! array_key_exists($paymentMethod, Order::paymentOptions())) {
-            throw ValidationException::withMessages(['payment_method' => 'Escolha a forma de pagamento.']);
-        }
+        $tenders = $this->normalizeTenders($data);
+        $methods = array_unique(array_column($tenders, 'method'));
+        $paymentMethod = count($methods) === 1 ? $methods[0] : null;
 
         $register = $this->registers->currentFor($company, $user);
 
@@ -45,7 +44,11 @@ class PosSaleService
             throw ValidationException::withMessages(['register' => 'Abra o caixa antes de vender.']);
         }
 
-        $isFavored = $paymentMethod === self::PAYMENT_FAVORED;
+        $isFavored = in_array(self::PAYMENT_FAVORED, $methods, true);
+
+        if ($isFavored && count($methods) > 1) {
+            throw ValidationException::withMessages(['payments' => 'Fiado não pode ser combinado com outra forma de pagamento.']);
+        }
         $client = null;
         $clientName = null;
 
@@ -59,7 +62,7 @@ class PosSaleService
 
         $quantities = $this->mergeQuantities($data['items'] ?? []);
 
-        return DB::transaction(function () use ($company, $user, $data, $settings, $paymentMethod, $register, $isFavored, $client, $clientName, $quantities) {
+        return DB::transaction(function () use ($company, $user, $data, $settings, $tenders, $paymentMethod, $register, $isFavored, $client, $clientName, $quantities) {
             $products = Product::where('company_id', $company->id)
                 ->whereIn('uuid', array_keys($quantities))
                 ->lockForUpdate()
@@ -94,13 +97,15 @@ class PosSaleService
 
             $subtotal = round(array_sum(array_column($lines, 'total')), 2);
             $discount = $this->validatedDiscount((float) ($data['discount_amount'] ?? 0), $subtotal, $settings->maxDiscountPercent());
-            $surcharge = $isFavored ? 0.0 : round(array_sum(array_map(
+            // Acréscimo por forma de pagamento (cadastro do produto) só vale
+            // quando a venda é paga numa forma só.
+            $surcharge = ($isFavored || $paymentMethod === null) ? 0.0 : round(array_sum(array_map(
                 fn ($line) => $line['product']->getSurchargeFor($paymentMethod, $line['total'], $line['quantity']),
                 $lines
             )), 2);
             $total = round($subtotal - $discount + $surcharge, 2);
 
-            [$received, $change] = $this->resolvePayment($paymentMethod, $total, $data['received_amount'] ?? null);
+            [$applied, $received, $change] = $this->resolvePayments($tenders, $total);
 
             $order = Order::create([
                 'uuid' => (string) Str::uuid(),
@@ -115,7 +120,7 @@ class PosSaleService
                 'change_amount' => $change,
                 'status' => Order::STATUS_DELIVERED,
                 'channel' => Order::CHANNEL_PRESENTIAL,
-                'payment_method' => $paymentMethod,
+                'payment_method' => $this->mainMethod($applied),
                 'notes' => 'PDV'.($user->name ? ' — '.$user->name : ''),
                 'confirmed_at' => now(),
                 'shipped_at' => now(),
@@ -166,7 +171,16 @@ class PosSaleService
                 }
             }
 
-            return $order->load('items');
+            foreach ($applied as $method => $amount) {
+                OrderPayment::create([
+                    'company_id' => $company->id,
+                    'order_id' => $order->id,
+                    'method' => $method,
+                    'amount' => $amount,
+                ]);
+            }
+
+            return $order->load('items', 'payments');
         });
     }
 
@@ -219,23 +233,124 @@ class PosSaleService
     }
 
     /**
-     * @return array{0: float|null, 1: float|null} [recebido, troco]
+     * Aceita o formato novo (lista de pagamentos) e o antigo (uma forma só).
+     *
+     * @return array<int, array{method: string, amount: float|null}>
      */
-    private function resolvePayment(string $paymentMethod, float $total, mixed $received): array
+    private function normalizeTenders(array $data): array
     {
-        if ($paymentMethod !== Order::PAYMENT_CASH) {
-            return [null, null];
+        $raw = $data['payments'] ?? null;
+
+        if (! $raw && ! empty($data['payment_method'])) {
+            $raw = [['method' => $data['payment_method'], 'amount' => $data['payment_method'] === Order::PAYMENT_CASH ? ($data['received_amount'] ?? null) : null]];
         }
 
-        $received = $received === null || $received === '' ? $total : round((float) $received, 2);
+        $tenders = [];
+        foreach ((array) $raw as $tender) {
+            $method = (string) ($tender['method'] ?? '');
 
-        if ($received + 0.001 < $total) {
+            if (! array_key_exists($method, Order::paymentOptions())) {
+                throw ValidationException::withMessages(['payments' => 'Forma de pagamento inválida.']);
+            }
+
+            $amount = $tender['amount'] ?? null;
+            $amount = ($amount === null || $amount === '') ? null : round((float) $amount, 2);
+
+            if ($amount !== null && $amount <= 0) {
+                throw ValidationException::withMessages(['payments' => 'Valor de pagamento inválido.']);
+            }
+
+            $tenders[] = ['method' => $method, 'amount' => $amount];
+        }
+
+        if ($tenders === []) {
+            throw ValidationException::withMessages(['payments' => 'Escolha a forma de pagamento.']);
+        }
+
+        if (count($tenders) > 6) {
+            throw ValidationException::withMessages(['payments' => 'Máximo de 6 pagamentos por venda.']);
+        }
+
+        return $tenders;
+    }
+
+    /**
+     * Distribui o total entre as formas informadas.
+     * - Um pagamento sem valor cobre o que faltar.
+     * - Só o dinheiro pode passar do total (gera troco).
+     *
+     * @return array{0: array<string, float>, 1: float|null, 2: float|null} [valor aplicado por forma, recebido em dinheiro, troco]
+     */
+    private function resolvePayments(array $tenders, float $total): array
+    {
+        $open = array_values(array_filter($tenders, fn ($t) => $t['amount'] === null));
+
+        if (count($open) > 1) {
+            throw ValidationException::withMessages(['payments' => 'Informe o valor de cada forma de pagamento.']);
+        }
+
+        $informed = round(array_sum(array_map(fn ($t) => (float) $t['amount'], $tenders)), 2);
+        $cashTendered = round(array_sum(array_map(fn ($t) => $t['method'] === Order::PAYMENT_CASH ? (float) $t['amount'] : 0, $tenders)), 2);
+
+        if ($open) {
+            $rest = round($total - $informed, 2);
+
+            if ($rest < 0) {
+                throw ValidationException::withMessages(['payments' => 'Os pagamentos passam do total da venda.']);
+            }
+
+            foreach ($tenders as $i => $t) {
+                if ($t['amount'] === null) {
+                    $tenders[$i]['amount'] = $rest;
+                    if ($t['method'] === Order::PAYMENT_CASH) {
+                        $cashTendered = round($cashTendered + $rest, 2);
+                    }
+                }
+            }
+            $informed = round($informed + $rest, 2);
+        }
+
+        if ($informed + 0.001 < $total) {
             throw ValidationException::withMessages([
-                'received_amount' => 'Valor recebido menor que o total da venda.',
+                'payments' => 'Falta receber R$ '.number_format($total - $informed, 2, ',', '.').'.',
             ]);
         }
 
-        return [$received, round($received - $total, 2)];
+        $change = round($informed - $total, 2);
+
+        if ($change > 0 && $change > $cashTendered + 0.001) {
+            throw ValidationException::withMessages(['payments' => 'Só o pagamento em dinheiro pode passar do total (troco).']);
+        }
+
+        $applied = [];
+        foreach ($tenders as $t) {
+            $applied[$t['method']] = round(($applied[$t['method']] ?? 0) + (float) $t['amount'], 2);
+        }
+
+        if ($change > 0) {
+            $applied[Order::PAYMENT_CASH] = round($applied[Order::PAYMENT_CASH] - $change, 2);
+        }
+
+        $applied = array_filter($applied, fn ($amount) => $amount > 0);
+
+        if ($applied === [] && $total > 0) {
+            throw ValidationException::withMessages(['payments' => 'Escolha a forma de pagamento.']);
+        }
+
+        if ($applied === []) {
+            $applied = [$tenders[0]['method'] => 0.0];
+        }
+
+        $hasCash = $cashTendered > 0;
+
+        return [$applied, $hasCash ? $cashTendered : null, $hasCash ? $change : null];
+    }
+
+    private function mainMethod(array $applied): string
+    {
+        arsort($applied);
+
+        return (string) array_key_first($applied);
     }
 
     /**

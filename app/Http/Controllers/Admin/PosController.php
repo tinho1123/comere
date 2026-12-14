@@ -139,7 +139,10 @@ class PosController extends Controller
             'items' => ['required', 'array', 'min:1', 'max:300'],
             'items.*.product' => ['required', 'string'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:9999'],
-            'payment_method' => ['required', 'string'],
+            'payments' => ['required_without:payment_method', 'array', 'min:1', 'max:6'],
+            'payments.*.method' => ['required', 'string'],
+            'payments.*.amount' => ['nullable', 'numeric', 'min:0.01', 'max:1000000'],
+            'payment_method' => ['nullable', 'string'],
             'discount_amount' => ['nullable', 'numeric', 'min:0'],
             'received_amount' => ['nullable', 'numeric', 'min:0'],
             'client' => ['nullable', 'string'],
@@ -168,6 +171,7 @@ class PosController extends Controller
                     'total_amount' => (float) $order->total_amount,
                     'change_amount' => $order->change_amount !== null ? (float) $order->change_amount : null,
                     'payment_method' => $order->payment_method,
+                    'payments' => $order->payments->map(fn ($p) => ['method' => $p->method, 'amount' => (float) $p->amount])->values(),
                     'receipt_url' => route('admin.pos.receipt', ['company' => $company->uuid, 'order' => $order->uuid]),
                 ],
                 'register' => $register ? $this->formatRegister($register) : null,
@@ -182,7 +186,7 @@ class PosController extends Controller
 
         return view('retail.receipt', [
             'company' => $company,
-            'order' => $order->load('items', 'client'),
+            'order' => $order->load('items', 'client', 'payments'),
             'settings' => $company->retailSettings(),
             'paymentLabel' => Order::paymentOptions()[$order->payment_method] ?? $order->payment_method,
             'favoredClientName' => FavoredTransaction::where('company_id', $company->id)->where('order_id', $order->id)->value('client_name'),

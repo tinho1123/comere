@@ -5,6 +5,7 @@ namespace App\Services\Retail;
 use App\Models\CashRegisterSession;
 use App\Models\Company;
 use App\Models\Order;
+use App\Models\OrderPayment;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -48,33 +49,32 @@ class CashRegisterService
      */
     public function summary(CashRegisterSession $session): array
     {
-        $rows = Order::where('company_id', $session->company_id)
+        $orderIds = Order::where('company_id', $session->company_id)
             ->where('cash_register_session_id', $session->id)
             ->where('status', '!=', Order::STATUS_CANCELLED)
-            ->selectRaw('payment_method, COUNT(*) as sales, SUM(total_amount) as total')
-            ->groupBy('payment_method')
-            ->get();
+            ->pluck('id');
+
+        // Valor aplicado por forma (no dinheiro já sem o troco). Vendas
+        // pagas em mais de uma forma entram em cada uma pelo seu valor.
+        $rows = OrderPayment::where('company_id', $session->company_id)
+            ->whereIn('order_id', $orderIds)
+            ->selectRaw('method, SUM(amount) as total')
+            ->groupBy('method')
+            ->pluck('total', 'method');
 
         $totals = [];
         foreach (array_keys(Order::paymentOptions()) as $method) {
-            $totals[$method] = 0.0;
-        }
-
-        $salesCount = 0;
-        foreach ($rows as $row) {
-            $totals[$row->payment_method ?? 'other'] = round((float) $row->total, 2);
-            $salesCount += (int) $row->sales;
+            $totals[$method] = round((float) ($rows[$method] ?? 0), 2);
         }
 
         $opening = (float) $session->opening_amount;
-        $cashSales = $totals[Order::PAYMENT_CASH] ?? 0.0;
 
         return [
             'opening_amount' => $opening,
             'totals_by_payment_method' => $totals,
             'sales_total' => round(array_sum($totals), 2),
-            'sales_count' => $salesCount,
-            'expected_cash_amount' => round($opening + $cashSales, 2),
+            'sales_count' => $orderIds->count(),
+            'expected_cash_amount' => round($opening + $totals[Order::PAYMENT_CASH], 2),
         ];
     }
 

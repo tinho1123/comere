@@ -300,4 +300,69 @@ class PosSaleTest extends TestCase
             'payment_method' => 'debit',
         ])->assertCreated();
     }
+
+    #[Test]
+    public function a_sale_can_be_split_between_payment_methods(): void
+    {
+        $this->openRegister(100);
+        $product = $this->product(['total_amount' => 67.06, 'amount' => 67.06]);
+
+        $response = $this->actingAs($this->user)->postJson($this->url('sell'), [
+            'items' => [['product' => $product->uuid, 'quantity' => 1]],
+            'payments' => [
+                ['method' => 'pix', 'amount' => 20],
+                ['method' => 'cash', 'amount' => 50],
+            ],
+        ])->assertCreated();
+
+        $response->assertJsonPath('data.order.change_amount', 2.94)
+            ->assertJsonPath('data.order.payment_method', 'cash');
+
+        $order = Order::where('uuid', $response->json('data.order.uuid'))->firstOrFail();
+        $this->assertEquals(50, (float) $order->received_amount);
+        $this->assertEquals(['cash' => 47.06, 'pix' => 20.0], $order->payments->pluck('amount', 'method')->map(fn ($v) => (float) $v)->sortKeys()->all());
+
+        $this->actingAs($this->user)->getJson($this->url('state'))
+            ->assertJsonPath('data.register.totals_by_payment_method.cash', 47.06)
+            ->assertJsonPath('data.register.totals_by_payment_method.pix', 20)
+            ->assertJsonPath('data.register.expected_cash_amount', 147.06);
+    }
+
+    #[Test]
+    public function an_open_amount_payment_covers_the_rest(): void
+    {
+        $this->openRegister();
+        $product = $this->product(['total_amount' => 30, 'amount' => 30]);
+
+        $uuid = $this->actingAs($this->user)->postJson($this->url('sell'), [
+            'items' => [['product' => $product->uuid, 'quantity' => 1]],
+            'payments' => [['method' => 'debit', 'amount' => 10], ['method' => 'credit']],
+        ])->assertCreated()->json('data.order.uuid');
+
+        $payments = Order::where('uuid', $uuid)->firstOrFail()->payments->pluck('amount', 'method');
+        $this->assertEquals(20, (float) $payments['credit']);
+    }
+
+    #[Test]
+    public function split_payments_are_validated(): void
+    {
+        $this->openRegister();
+        $product = $this->product(['total_amount' => 30, 'amount' => 30]);
+        $sell = fn (array $payments) => $this->actingAs($this->user)->postJson($this->url('sell'), [
+            'items' => [['product' => $product->uuid, 'quantity' => 1]],
+            'payments' => $payments,
+        ]);
+
+        // Falta dinheiro
+        $sell([['method' => 'pix', 'amount' => 10]])->assertStatus(422)->assertJsonValidationErrors('payments');
+        // Só dinheiro pode gerar troco
+        $sell([['method' => 'pix', 'amount' => 40]])->assertStatus(422)->assertJsonValidationErrors('payments');
+        // Fiado não combina com outra forma
+        $sell([['method' => 'cash', 'amount' => 10], ['method' => 'favored']])->assertStatus(422)->assertJsonValidationErrors('payments');
+        // Forma inexistente
+        $sell([['method' => 'bitcoin']])->assertStatus(422)->assertJsonValidationErrors('payments');
+
+        $this->assertSame(0, Order::count());
+        $this->assertSame(20, $product->fresh()->quantity);
+    }
 }

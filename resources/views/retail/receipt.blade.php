@@ -67,9 +67,15 @@
         @endif
         <div class="row bold big"><span>TOTAL</span><span>{{ $brl($order->total_amount) }}</span></div>
         <hr>
-        <div class="row"><span>Pagamento</span><span>{{ $paymentLabel }}</span></div>
+        @if ($order->payments->count() > 1)
+            @foreach ($order->payments as $payment)
+                <div class="row"><span>{{ \App\Models\Order::paymentOptions()[$payment->method] ?? $payment->method }}</span><span>{{ $brl($payment->amount) }}</span></div>
+            @endforeach
+        @else
+            <div class="row"><span>Pagamento</span><span>{{ $paymentLabel }}</span></div>
+        @endif
         @if ($order->received_amount !== null)
-            <div class="row"><span>Recebido</span><span>{{ $brl($order->received_amount) }}</span></div>
+            <div class="row"><span>Recebido em dinheiro</span><span>{{ $brl($order->received_amount) }}</span></div>
             <div class="row bold"><span>Troco</span><span>{{ $brl($order->change_amount) }}</span></div>
         @endif
         @if ($order->payment_method === 'favored')
