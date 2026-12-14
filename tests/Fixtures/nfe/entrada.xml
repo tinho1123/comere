@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+    <infNFe Id="NFe33261212345678000195550010000123451123456780" versao="4.00">
+      <ide>
+        <cUF>33</cUF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>12345</nNF>
+        <dhEmi>2026-12-14T10:30:00-03:00</dhEmi><tpNF>1</tpNF>
+      </ide>
+      <emit>
+        <CNPJ>12345678000195</CNPJ><xNome>DISTRIBUIDORA REGIAO DOS LAGOS LTDA</xNome><xFant>Distribuidora Lagos</xFant>
+      </emit>
+      <dest><CNPJ>98765432000110</CNPJ><xNome>MERCADINHO CABO FRIO</xNome></dest>
+      <det nItem="1">
+        <prod>
+          <cProd>A100</cProd><cEAN>17891000100100</cEAN><xProd>LEITE INTEGRAL 1L CX 6</xProd><NCM>04012010</NCM><CFOP>5405</CFOP>
+          <uCom>CX</uCom><qCom>2.0000</qCom><vUnCom>150.0000000000</vUnCom><vProd>300.00</vProd>
+          <cEANTrib>7891000100103</cEANTrib><uTrib>UN</uTrib><qTrib>12.0000</qTrib><vUnTrib>25.0000000000</vUnTrib>
+          <vDesc>6.00</vDesc><indTot>1</indTot>
+        </prod>
+        <imposto><ICMS><ICMS10><orig>0</orig><CST>10</CST><vICMSST>12.00</vICMSST></ICMS10></ICMS></imposto>
+      </det>
+      <det nItem="2">
+        <prod>
+          <cProd>F200</cProd><cEAN>SEM GTIN</cEAN><xProd>FEIJAO CARIOCA TIPO 1 1KG</xProd><NCM>07133319</NCM><CFOP>5102</CFOP>
+          <uCom>UN</uCom><qCom>10.0000</qCom><vUnCom>6.2000000000</vUnCom><vProd>62.00</vProd>
+          <cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>10.0000</qTrib><vUnTrib>6.2000000000</vUnTrib>
+          <vFrete>3.00</vFrete><indTot>1</indTot>
+        </prod>
+        <imposto><ICMS><ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS></imposto>
+      </det>
+      <det nItem="3">
+        <prod>
+          <cProd>C300</cProd><cEAN>5901234123457</cEAN><xProd>CAFE TORRADO MOIDO 500G</xProd><NCM>09012100</NCM><CFOP>5102</CFOP>
+          <uCom>UN</uCom><qCom>6.0000</qCom><vUnCom>15.0000000000</vUnCom><vProd>90.00</vProd>
+          <cEANTrib>5901234123457</cEANTrib><uTrib>UN</uTrib><qTrib>6.0000</qTrib><vUnTrib>15.0000000000</vUnTrib>
+          <indTot>1</indTot>
+        </prod>
+        <imposto><IPI><cEnq>999</cEnq><IPITrib><CST>50</CST><vIPI>4.50</vIPI></IPITrib></IPI></imposto>
+      </det>
+      <total><ICMSTot><vProd>452.00</vProd><vNF>465.50</vNF></ICMSTot></total>
+    </infNFe>
+  </NFe>
+  <protNFe versao="4.00"><infProt><chNFe>33261212345678000195550010000123451123456780</chNFe><cStat>100</cStat></infProt></protNFe>
+</nfeProc>
