@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\SupplierResource\Pages;
+use App\Models\PurchaseInvoice;
 use App\Models\Supplier;
 use BackedEnum;
 use Filament\Actions;
@@ -46,6 +47,34 @@ class SupplierResource extends Resource
                 ->required()
                 ->maxLength(255),
 
+            Forms\Components\TextInput::make('document_number')
+                ->label('CNPJ')
+                ->helperText('Preenchido sozinho quando você importa uma NF-e deste fornecedor.')
+                ->mask('99.999.999/9999-99')
+                ->dehydrateStateUsing(fn (?string $state) => ($digits = preg_replace('/\D/', '', (string) $state)) !== '' ? $digits : null)
+                ->formatStateUsing(fn (?string $state) => $state ? PurchaseInvoice::formatDocument($state) : null)
+                ->rule(fn (?Supplier $record) => function (string $attribute, mixed $value, \Closure $fail) use ($record) {
+                    $digits = preg_replace('/\D/', '', (string) $value);
+
+                    if ($digits === '') {
+                        return;
+                    }
+
+                    if (strlen($digits) !== 14) {
+                        $fail('CNPJ deve ter 14 números.');
+
+                        return;
+                    }
+
+                    $taken = Supplier::where('company_id', Filament::getTenant()?->id)
+                        ->where('document_number', $digits)
+                        ->when($record, fn ($q) => $q->whereKeyNot($record->getKey()))
+                        ->exists();
+
+                    if ($taken) {
+                        $fail('Já existe um fornecedor com este CNPJ.');
+                    }
+                }),
             Forms\Components\Select::make('visit_frequency')
                 ->label('Frequência de visita')
                 ->options([
@@ -90,6 +119,12 @@ class SupplierResource extends Resource
                     ->searchable()
                     ->sortable(),
 
+                Tables\Columns\TextColumn::make('document_number')
+                    ->label('CNPJ')
+                    ->formatStateUsing(fn (?string $state) => PurchaseInvoice::formatDocument($state))
+                    ->placeholder('—')
+                    ->searchable()
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('visit_frequency')
                     ->label('Frequência')
                     ->formatStateUsing(fn (string $state): string => match ($state) {

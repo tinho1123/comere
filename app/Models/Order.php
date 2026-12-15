@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Stock\StockBatchService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -59,6 +60,7 @@ class Order extends Model
     protected $fillable = [
         'uuid',
         'company_id',
+        'cash_register_session_id',
         'client_id',
         'coupon_id',
         'estimated_ready_at',
@@ -66,6 +68,8 @@ class Order extends Model
         'discount_amount',
         'fee_amount',
         'total_amount',
+        'received_amount',
+        'change_amount',
         'status',
         'channel',
         'payment_method',
@@ -74,6 +78,7 @@ class Order extends Model
         'shipped_at',
         'delivered_at',
         'cancelled_at',
+        'cancellation_reason',
         'delivery_zip',
         'delivery_street',
         'delivery_number',
@@ -90,6 +95,8 @@ class Order extends Model
         'discount_amount' => 'decimal:2',
         'fee_amount' => 'decimal:2',
         'total_amount' => 'decimal:2',
+        'received_amount' => 'decimal:2',
+        'change_amount' => 'decimal:2',
         'delivery_latitude' => 'float',
         'delivery_longitude' => 'float',
         'confirmed_at' => 'datetime',
@@ -104,6 +111,21 @@ class Order extends Model
     /**
      * Get the Company that owns this order.
      */
+    public function fiscalDocument(): HasOne
+    {
+        return $this->hasOne(FiscalDocument::class)->latestOfMany();
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(OrderPayment::class);
+    }
+
+    public function cashRegisterSession(): BelongsTo
+    {
+        return $this->belongsTo(CashRegisterSession::class);
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
@@ -227,6 +249,7 @@ class Order extends Model
             foreach ($this->items()->with('product')->get() as $item) {
                 if ($item->product) {
                     Product::decrementStockSafely($item->product_id, $item->quantity);
+                    app(StockBatchService::class)->consume($item->product, (float) $item->quantity, $item);
                 }
             }
         }

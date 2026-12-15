@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\MenuExportController;
 use App\Http\Controllers\Admin\OrderChatController as AdminOrderChatController;
 use App\Http\Controllers\Admin\OrdersKanbanController;
 use App\Http\Controllers\Admin\PendingOrdersController;
+use App\Http\Controllers\Admin\PosController;
 use App\Http\Controllers\Admin\SalesReportExportController;
 use App\Http\Controllers\Admin\SelectCompanyController;
 use App\Http\Controllers\Admin\TableQrController;
@@ -115,8 +116,25 @@ Route::middleware('auth')->group(function () {
     Route::post('/admin/pedidos/{order:uuid}/mensagens', [AdminOrderChatController::class, 'store'])->name('admin.order.chat.store');
     Route::get('/admin/pedidos-mensagens/nao-lidas', [AdminOrderChatController::class, 'unreadCount'])->name('admin.order.chat.unread-count');
     Route::get('/admin/painel-pedidos/dados', [OrdersKanbanController::class, 'data'])->name('admin.orders-kanban.data');
+    Route::post('/admin/painel-pedidos/pedidos/{order:uuid}/avancar', [OrdersKanbanController::class, 'advance'])->name('admin.orders-kanban.advance');
     Route::get('/admin/produtos/{company:uuid}/cardapio', [MenuExportController::class, 'show'])->name('admin.products.menu');
     Route::get('/admin/relatorio-vendas/{company:uuid}/export', [SalesReportExportController::class, 'export'])->name('admin.sales-report.export');
+    Route::get('/admin/produtos/modelo-importacao.csv', [PosController::class, 'csvTemplate'])->name('admin.products.csv-template');
+
+    // Frente de Caixa (PDV) do módulo Varejo
+    Route::prefix('/admin/pdv/{company:uuid}')->name('admin.pos.')->group(function () {
+        Route::get('/estado', [PosController::class, 'state'])->name('state');
+        Route::get('/produtos', [PosController::class, 'products'])->name('products');
+        Route::get('/clientes', [PosController::class, 'clients'])->name('clients');
+        Route::post('/caixa/abrir', [PosController::class, 'openRegister'])->name('register.open');
+        Route::post('/caixa/fechar', [PosController::class, 'closeRegister'])->name('register.close');
+        Route::post('/caixa/movimento', [PosController::class, 'movement'])->name('register.movement');
+        Route::post('/vendas/cancelar', [PosController::class, 'cancelSale'])->name('cancel');
+        Route::post('/vendas', [PosController::class, 'sell'])->name('sell')->middleware('throttle:120,1');
+        Route::get('/cupom/{order:uuid}', [PosController::class, 'receipt'])->name('receipt');
+        Route::get('/nfce/{document:uuid}', [PosController::class, 'danfce'])->name('danfce')->withoutScopedBindings();
+        Route::get('/pix', [PosController::class, 'pix'])->name('pix');
+    });
     Route::get('/admin/select-company', [SelectCompanyController::class, 'show'])->name('admin.select-company');
     Route::post('/admin/select-company', [SelectCompanyController::class, 'store'])->name('admin.select-company.store');
 });

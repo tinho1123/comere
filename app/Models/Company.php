@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\RetailSettings;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -41,6 +42,8 @@ class Company extends Model
         'address_state',
         'latitude',
         'longitude',
+        'retail_enabled',
+        'retail_settings',
     ];
 
     protected $casts = [
@@ -51,7 +54,39 @@ class Company extends Model
         'avg_preparation_minutes' => 'integer',
         'latitude' => 'float',
         'longitude' => 'float',
+        'retail_enabled' => 'boolean',
+        'retail_settings' => 'array',
     ];
+
+    public function isRetail(): bool
+    {
+        return (bool) $this->retail_enabled;
+    }
+
+    public function retailSettings(): RetailSettings
+    {
+        return new RetailSettings($this->retail_settings);
+    }
+
+    public function fiscalSetting(): HasOne
+    {
+        return $this->hasOne(CompanyFiscalSetting::class);
+    }
+
+    public function fiscalDocuments(): HasMany
+    {
+        return $this->hasMany(FiscalDocument::class);
+    }
+
+    public function purchaseInvoices(): HasMany
+    {
+        return $this->hasMany(PurchaseInvoice::class);
+    }
+
+    public function cashRegisterSessions(): HasMany
+    {
+        return $this->hasMany(CashRegisterSession::class);
+    }
 
     public function companyType(): BelongsTo
     {

@@ -1,0 +1,90 @@
+# Módulo Varejo (mercadinho / loja de balcão)
+
+Liga por empresa em **Configurações › Módulo Varejo**. Quando ativo, aparece o grupo **Varejo** no menu.
+
+## O que tem
+
+| Parte | Onde | Notas |
+|---|---|---|
+| Parâmetros do módulo | `companies.retail_enabled` + `companies.retail_settings` (JSON) — `App\Support\RetailSettings` | Toda chave tem padrão em `RetailSettings::DEFAULTS` |
+| Código de barras | `products.barcode` (único por empresa) — `App\Rules\Barcode` | GTIN (8/12/13/14 dígitos) valida dígito verificador; outros formatos = código interno |
+| Importar produtos | Produtos › **Importar planilha** — `App\Services\Retail\ProductCsvImporter` | CSV com `;` ou `,`, UTF-8 ou Windows-1252, números BR. Atualiza pelo código de barras (ou nome) |
+| Frente de Caixa (PDV) | Varejo › **Frente de Caixa** — `PointOfSale` + `PosController` + `PosSaleService` | Tela cheia, operada só pelo teclado (ver abaixo) |
+| Pagamentos da venda | `order_payments` — `OrderPayment` | Uma venda pode ter várias formas; no dinheiro, o valor já sem o troco |
+| Caixa | Varejo › **Caixas** — `CashRegisterSession` + `CashRegisterService` | Abertura com troco, fechamento com contado x esperado |
+| Cupom | `GET /admin/pdv/{company}/cupom/{order}` — `resources/views/retail/receipt.blade.php` | 80 mm, **não fiscal** |
+
+## Teclado (sem mouse)
+
+Funciona como os PDVs de supermercado: uma **linha de comando** sempre focada, cujo título diz o que o caixa está pedindo, e uma tecla para cada função. Funciona também com teclado programável de PDV (basta programar as teclas abaixo).
+
+| Tecla | Função |
+|---|---|
+| `Enter` | Lança o código digitado/bipado |
+| `3*código` | Lança 3 unidades (também `3*` e depois bipar) |
+| `F2` | Consulta preço sem lançar |
+| `F3` | Busca pelo nome (↑ ↓ e Enter) |
+| `F4` ou `−` | Cancela item pelo número (Enter = último). O item fica riscado na lista |
+| `F5` | Cancela a venda inteira (Enter confirma, Esc volta) |
+| `F6` | Desconto na venda (`5`, `5,50` ou `10%`) |
+| `F7` | Reimprime o último cupom |
+| `F8` | Identifica o cliente (fiado) |
+| `F9` | Menu: 1 fechar caixa · 2 sangria · 3 suprimento · 4 cancelar venda finalizada · 5 reimprimir cupom · 6 tema · 7 sair |
+| `F10` ou `+` | Pagamento: `1`–`5` escolhe a forma, Enter sem valor = o que falta, `Backspace` tira o último pagamento. Fecha sozinho quando o total é coberto |
+| `F1` | Ajuda |
+
+**Tema claro e escuro:** o PDV abre no tema do painel e pode ser trocado em `F9` › `6`. A escolha fica salva no computador do caixa.
+
+Dica: abra o PDV em tela cheia (F11 do navegador, ou atalho do Chrome com `--kiosk`).
+
+## Regras do PDV
+
+- Preço, estoque e desconto sempre conferidos no servidor; a tela só manda produto + quantidade.
+- Venda gera `Order` presencial já entregue, com `cash_register_session_id`, `received_amount` e `change_amount`.
+- Fiado cria um `FavoredTransaction` por item (com o desconto repartido) — aparece na tela de Fiado.
+- Dinheiro esperado no fechamento = troco inicial + dinheiro das vendas (sem troco) + suprimentos − sangrias. Sangria não pode passar do que há na gaveta.
+- Cancelar venda finalizada: pelo número da venda, só do caixa aberto do próprio operador, com motivo obrigatório. Devolve o estoque e apaga o fiado (recusa se o cliente já pagou parte).
+- Pagamento dividido: só o dinheiro pode passar do total (troco); fiado não combina com outra forma.
+- `orders.payment_method` guarda a forma de maior valor; o relatório de vendas por forma de pagamento e o fechamento de caixa usam `order_payments`, então vendas divididas entram certo em cada forma.
+
+## Fora deste módulo (por enquanto)
+
+Produtos por peso/balança (#93), Pix QR dinâmico/TEF (#95), validade/lotes (#97).
+
+# Entrada de mercadoria por XML da NF-e (#96)
+
+**Estoque › Entrada por XML** (para qualquer loja, não só Varejo).
+
+1. **Importar XML da nota**: o arquivo `.xml` que o fornecedor manda (aceita `<nfeProc>` ou `<NFe>`, modelo 55). O fornecedor é achado pelo CNPJ, ou criado. A nota fica como rascunho e o XML é guardado em `storage/app/nfe-entrada/{empresa}/{chave}.xml`.
+2. **Conferir**: cada item já vem vinculado quando possível, nesta ordem:
+   1. o vínculo usado da última vez com o mesmo fornecedor e o mesmo código (`supplier_product_links`);
+   2. o EAN da unidade (`cEANTrib`);
+   3. o EAN da embalagem (`cEAN`).
+   Unidades por embalagem vêm de `qTrib ÷ qCom`: "2 CX" com "12 UN" tributáveis dá 6 por caixa. Item sem vínculo vira "Criar produto novo", que pede preço de venda (o sistema sugere custo + 30%).
+3. **Dar entrada no estoque**: soma as unidades, atualiza o custo (último custo ou custo médio), cria os produtos novos, lembra os vínculos e marca como recebido o pedido ao fornecedor em aberto daquele produto (sem somar o estoque de novo).
+
+O custo de cada unidade inclui produto − desconto + frete, seguro, outras despesas, IPI e ICMS-ST, rateados pela quantidade. A mesma nota (chave de acesso) não entra duas vezes. O XML é lido sem DTD nem acesso à rede.
+
+## NFC-e (nota fiscal do consumidor)
+
+A NFC-e é emitida automaticamente ao finalizar cada venda no PDV, **depois** que a loja preenche a configuração em *Configurações → Nota Fiscal (NFC-e)*. Até lá, o PDV continua imprimindo só o cupom não fiscal.
+
+**O que a loja precisa informar (a emissão só liga com tudo preenchido):**
+
+- CNPJ, inscrição estadual, razão social, endereço e código IBGE da cidade (Cabo Frio: 3300704)
+- Regime tributário e tributação padrão (CFOP, CSOSN/CST) — confirmar com o contador
+- Certificado digital **A1** (.pfx) e senha — guardados criptografados com a `APP_KEY`
+- CSC e ID do CSC (gerados no portal da SEFAZ-RJ, um para homologação e outro para produção)
+- Série e próximo número (se já emitiam em outro sistema, continuar a numeração ou usar outra série)
+
+**Fluxo no PDV:** F10 → "CPF na nota?" (Enter vazio = sem CPF) → formas de pagamento → nota autorizada e DANFCE impresso com QR Code. Produto sem NCM não entra na venda enquanto a NFC-e estiver ativa.
+
+**Sem internet / SEFAZ fora:** a nota sai em contingência offline (tpEmis 9), o cupom é impresso com o aviso e o comando `fiscal:transmit-pending` (agendado a cada 5 minutos) transmite quando a conexão volta. A SEFAZ exige transmissão em até 24 h; a tela *Notas Fiscais (NFC-e)* alerta as pendentes há mais de 20 h.
+
+**Cancelamento:** cancelar a venda no PDV (F9 → 4) cancela a NFC-e na SEFAZ. No RJ o prazo é de 30 minutos; depois disso o PDV recusa e o cancelamento é feito no portal da SEFAZ.
+
+**Contador:** *Notas Fiscais (NFC-e) → XMLs do mês* baixa um .zip com os XMLs autorizados e os cancelamentos.
+
+**Servidor:** precisa da extensão `soap` do PHP (`apt install php8.4-soap` na VPS) e do agendador (`php artisan schedule:run` no cron a cada minuto).
+
+**Ainda não coberto:** valor aproximado dos tributos por item (tabela IBPT, Lei 12.741), FECP/ICMS-ST para regime normal e IBS/CBS da reforma tributária.

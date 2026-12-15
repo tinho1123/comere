@@ -38,6 +38,7 @@ class Supplier extends Model
         'uuid',
         'company_id',
         'name',
+        'document_number',
         'visit_frequency',
         'lead_time_days',
         'last_visit_at',

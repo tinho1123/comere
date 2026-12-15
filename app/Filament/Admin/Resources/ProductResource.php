@@ -3,8 +3,10 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\ProductResource\Pages;
+use App\Models\CompanyFiscalSetting;
 use App\Models\Product;
 use App\Models\ProductSubcategory;
+use App\Rules\Barcode;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Facades\Filament;
@@ -48,6 +50,48 @@ class ProductResource extends Resource
                     ->required()
                     ->maxLength(255)
                     ->extraAttributes(['data-tour' => 'produto-nome']),
+                Forms\Components\TextInput::make('barcode')
+                    ->label('Código de barras (EAN)')
+                    ->placeholder('Bipe o produto ou digite o código')
+                    ->helperText('Opcional. Usado para vender bipando no PDV do módulo Varejo.')
+                    ->maxLength(32)
+                    ->prefixIcon('heroicon-o-qr-code')
+                    ->rule(new Barcode)
+                    ->unique(
+                        ignoreRecord: true,
+                        modifyRuleUsing: fn ($rule) => $rule->where('company_id', Filament::getTenant()?->id),
+                    )
+                    ->validationMessages(['unique' => 'Já existe um produto com este código de barras.'])
+                    ->extraInputAttributes(['autocomplete' => 'off', 'inputmode' => 'numeric']),
+                Schemas\Components\Grid::make(2)
+                    ->schema([
+                        Forms\Components\Select::make('unit_type')
+                            ->label('Vendido por')
+                            ->options(Product::unitOptions())
+                            ->default(Product::UNIT)
+                            ->selectablePlaceholder(false)
+                            ->live()
+                            ->helperText('Quilo: o preço é do kg e a quantidade aceita 3 casas (ex.: 0,532).'),
+                        Forms\Components\TextInput::make('scale_code')
+                            ->label('Código na balança (PLU)')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(1)
+                            ->maxValue(999999)
+                            ->placeholder('Ex.: 12')
+                            ->helperText('O mesmo código cadastrado na balança. A etiqueta impressa por ela é lida no PDV.')
+                            ->unique(
+                                ignoreRecord: true,
+                                modifyRuleUsing: fn ($rule) => $rule->where('company_id', Filament::getTenant()?->id),
+                            )
+                            ->validationMessages(['unique' => 'Outro produto já usa este código de balança.'])
+                            ->visible(fn () => (bool) Filament::getTenant()?->retailSettings()->bool('scale_enabled')),
+                        Forms\Components\Toggle::make('tracks_expiry')
+                            ->label('Controla validade (lotes)')
+                            ->helperText('Para perecíveis: cada entrada vira um lote com validade e a venda baixa do que vence primeiro.')
+                            ->visible(fn () => (bool) Filament::getTenant()?->isRetail())
+                            ->columnSpanFull(),
+                    ]),
                 Forms\Components\Textarea::make('description')
                     ->label('Descrição')
                     ->required()
@@ -130,8 +174,9 @@ class ProductResource extends Resource
                 Schemas\Components\Grid::make(3)
                     ->schema([
                         Forms\Components\TextInput::make('quantity')
-                            ->label('Quantidade')
+                            ->label(fn (Get $get) => $get('unit_type') === Product::KG ? 'Estoque (kg)' : 'Quantidade')
                             ->numeric()
+                            ->step(fn (Get $get) => $get('unit_type') === Product::KG ? 0.001 : 1)
                             ->required()
                             ->default(1)
                             ->live(onBlur: true)
@@ -150,6 +195,45 @@ class ProductResource extends Resource
                             ->nullable()
                             ->placeholder('Nenhuma'),
                     ]),
+                Schemas\Components\Section::make('Fiscal (NFC-e)')
+                    ->description('Necessário para emitir a nota do consumidor. O NCM vem na nota do fornecedor ou com o contador. CFOP e CSOSN/CST em branco usam o padrão da loja.')
+                    ->collapsible()
+                    ->collapsed(fn (?Product $record) => filled($record?->ncm))
+                    ->schema([
+                        Schemas\Components\Grid::make(3)->schema([
+                            Forms\Components\TextInput::make('ncm')
+                                ->label('NCM')
+                                ->mask('99999999')
+                                ->rule('regex:/^\d{8}$/')
+                                ->validationMessages(['regex' => 'O NCM tem 8 números.'])
+                                ->required(fn () => (bool) CompanyFiscalSetting::where('company_id', Filament::getTenant()?->id)->value('nfce_enabled'))
+                                ->helperText('8 números. Ex.: arroz 10063021.'),
+                            Forms\Components\TextInput::make('cest')
+                                ->label('CEST')
+                                ->mask('9999999')
+                                ->helperText('Só para produtos com substituição tributária.'),
+                            Forms\Components\Select::make('origin')
+                                ->label('Origem')
+                                ->options([0 => '0 — Nacional', 1 => '1 — Importado direto', 2 => '2 — Importado (mercado interno)'])
+                                ->default(0)
+                                ->selectablePlaceholder(false),
+                            Forms\Components\TextInput::make('cfop')
+                                ->label('CFOP')
+                                ->mask('9999')
+                                ->placeholder('Padrão da loja'),
+                            Forms\Components\TextInput::make('tax_code')
+                                ->label('CSOSN / CST')
+                                ->maxLength(3)
+                                ->placeholder('Padrão da loja')
+                                ->helperText('Simples: CSOSN (3 dígitos). Regime normal: CST (2).'),
+                            Forms\Components\TextInput::make('icms_rate')
+                                ->label('Alíquota ICMS (%)')
+                                ->numeric()->minValue(0)->maxValue(100)
+                                ->placeholder('Padrão da loja')
+                                ->helperText('Só regime normal.'),
+                        ]),
+                    ]),
+
                 Schemas\Components\Section::make('Reposição')
                     ->description('Usado na sugestão de reposição por fornecedor.')
                     ->schema([
@@ -265,6 +349,12 @@ class ProductResource extends Resource
                 Tables\Columns\TextColumn::make('name')
                     ->label('Nome')
                     ->searchable(),
+                Tables\Columns\TextColumn::make('barcode')
+                    ->label('Código de barras')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->copyable()
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('amount')
                     ->label('Preço')
                     ->money('BRL')
@@ -277,7 +367,7 @@ class ProductResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('quantity')
                     ->label('Quantidade')
-                    ->numeric()
+                    ->formatStateUsing(fn ($state, Product $record) => $record->formatQuantity())
                     ->sortable(),
                 Tables\Columns\TextColumn::make('supplier.name')
                     ->label('Fornecedor')
@@ -386,7 +476,7 @@ class ProductResource extends Resource
     public static function getRelations(): array
     {
         return [
-            //
+            ProductResource\RelationManagers\BatchesRelationManager::class,
         ];
     }
 

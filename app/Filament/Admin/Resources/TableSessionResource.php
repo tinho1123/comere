@@ -9,6 +9,7 @@ use App\Models\TableSession;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
@@ -40,6 +41,16 @@ class TableSessionResource extends Resource
     public static function getNavigationGroup(): ?string
     {
         return 'Mesas';
+    }
+
+    /**
+     * Loja do módulo Varejo (mercadinho) pode esconder as mesas do menu.
+     */
+    public static function shouldRegisterNavigation(): bool
+    {
+        $tenant = Filament::getTenant();
+
+        return ! ($tenant?->isRetail() && $tenant->retailSettings()->bool('hide_restaurant_modules'));
     }
 
     public static function canCreate(): bool
