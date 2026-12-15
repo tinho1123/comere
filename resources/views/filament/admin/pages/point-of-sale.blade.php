@@ -287,7 +287,7 @@
                         pay: 'Tecle o número da forma  ·  Backspace tira o último pagamento  ·  Esc volta aos itens',
                         payAmount: 'Enter sem valor = ' + this.money(Math.max(this.remaining, 0)) + '  ·  Esc volta',
                         confirmCancel: 'Enter = SIM, cancelar  ·  Esc = NÃO, continuar a venda',
-                        menu: '1 Fechar caixa  ·  2 Sangria  ·  3 Suprimento  ·  4 Cancelar venda finalizada  ·  5 Reimprimir cupom  ·  6 Tema  ·  7 Sair  ·  Esc volta',
+                        menu: '1 Fechar caixa  ·  2 Sangria  ·  3 Suprimento  ·  4 Cancelar venda finalizada  ·  5 Reimprimir cupom  ·  6 Tema  ·  7 Sair  ·  8 Leitura parcial do caixa  ·  Esc volta',
                         movAmount: 'Dinheiro na gaveta agora: ' + this.money(this.register?.expected_cash_amount) + '  ·  Esc volta',
                         movReason: 'Ex.: depósito no banco, cofre, troco do dia  ·  Enter registra  ·  Esc volta',
                         cancelSale: (this.lastSale ? 'Enter sem número = última venda (#' + this.lastSale.number + ')  ·  ' : '') + 'Só vendas deste caixa  ·  Esc volta',
@@ -298,7 +298,7 @@
                 get placeholder() {
                     if (this.mode === 'payAmount') return this.money(Math.max(this.remaining, 0));
                     if (this.mode === 'confirmCancel') return 'Enter = SIM  ·  Esc = NÃO';
-                    if (this.mode === 'menu') return '1 a 7';
+                    if (this.mode === 'menu') return '1 a 8';
                     if (this.mode === 'pay') return this.methods.map((m, i) => (i + 1) + ' ' + m.label.replace('Cartão de ', '')).join('  ·  ');
                     return '';
                 },
@@ -330,7 +330,10 @@
                         e.preventDefault();
                         if (this.overlay === 'help') { if (['Escape', 'F1', 'Enter'].includes(k)) this.overlay = null; }
                         else if (this.overlay === 'done') { if (k === 'F7') { this.reprint(); return; } this.overlay = null; if (/^\d$/.test(k)) this.input = k; }
-                        else if (this.overlay === 'closed') { this.overlay = null; this.go('open'); }
+                        else if (this.overlay === 'closed') {
+                            if (k === 'F7' || k === 'Enter') { this.printRegister(this.lastClosed); return; }
+                            this.overlay = null; this.go('open');
+                        }
                         else if (this.overlay === 'pix') {
                             if (k === 'Enter') { const txid = this.pixQr.txid; this.overlay = null; this.pixQr = null; this.commitPayment({ pix_txid: txid }); }
                             else if (k === 'Escape') { this.overlay = null; this.pixQr = null; this.pendingPay = null; this.go('pay'); this.say('Pix cancelado. Falta ' + this.money(this.remaining) + '. Tecle a forma.', 'info'); }
@@ -384,6 +387,7 @@
                         if (k === '5') { this.reprint(); this.go('sale'); }
                         if (k === '6') { this.toggleTheme(); this.go('sale'); }
                         if (k === '7') window.location.href = this.config.exitUrl;
+                        if (k === '8') { if (!needsOpen()) { this.printRegister(this.register); this.go('sale'); } }
                         if (k === 'Escape') this.go('sale');
                         return;
                     }
@@ -679,6 +683,10 @@
                     try { localStorage.setItem('comere_pos_theme', this.theme); } catch (e) {}
                     this.say('Tema ' + (this.theme === 'dark' ? 'escuro' : 'claro') + ' ativado.', 'info');
                 },
+                printRegister(register) {
+                    if (!register || !register.report_url) return;
+                    window.open(register.report_url + '?print=1', 'caixa', 'width=420,height=820');
+                },
                 reprint() {
                     if (!this.lastSale) { this.say('Nenhuma venda para reimprimir.', 'err'); return; }
                     window.open(this.lastSale.receipt_url + '?print=1', 'cupom', 'width=420,height=720');
@@ -905,7 +913,7 @@
                 <p x-text="lastClosed ? lastClosed.sales_count + ' vendas · ' + money(lastClosed.sales_total) : ''"></p>
                 <div class="huge" :style="lastClosed && Math.abs(lastClosed.difference_amount) >= 0.01 ? 'color:var(--red);font-size:44px' : 'font-size:44px'"
                      x-text="lastClosed ? (Math.abs(lastClosed.difference_amount) < 0.01 ? 'Caixa OK' : (lastClosed.difference_amount > 0 ? 'Sobra ' : 'Falta ') + money(Math.abs(lastClosed.difference_amount))) : ''"></div>
-                <p>Qualquer tecla para continuar</p>
+                <p><b>Enter</b> ou <b>F7</b> imprime o fechamento  ·  outra tecla continua</p>
             </div>
         </div>
 
@@ -922,7 +930,7 @@
                     <div class="pos-key"><span class="pos-kbd">F6</span>Desconto (valor ou 10%)</div>
                     <div class="pos-key"><span class="pos-kbd">F7</span>Reimprime o último cupom</div>
                     <div class="pos-key"><span class="pos-kbd">F8</span>Identifica o cliente (fiado)</div>
-                    <div class="pos-key"><span class="pos-kbd">F9</span>Menu: fechar caixa, sangria, suprimento, cancelar venda, tema</div>
+                    <div class="pos-key"><span class="pos-kbd">F9</span>Menu: fechar caixa, sangria, suprimento, cancelar venda, tema, leitura parcial</div>
                     <div class="pos-key"><span class="pos-kbd">F10 +</span>Vai para o pagamento</div>
                     <div class="pos-key"><span class="pos-kbd">1–5</span>No pagamento: escolhe a forma</div>
                     <div class="pos-key"><span class="pos-kbd">Bksp</span>No pagamento: tira o último</div>

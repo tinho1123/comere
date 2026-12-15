@@ -128,6 +128,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/clientes', [PosController::class, 'clients'])->name('clients');
         Route::post('/caixa/abrir', [PosController::class, 'openRegister'])->name('register.open');
         Route::post('/caixa/fechar', [PosController::class, 'closeRegister'])->name('register.close');
+        Route::get('/caixa/{session:uuid}/relatorio', [PosController::class, 'registerReport'])->name('register.report')->withoutScopedBindings();
         Route::post('/caixa/movimento', [PosController::class, 'movement'])->name('register.movement');
         Route::post('/vendas/cancelar', [PosController::class, 'cancelSale'])->name('cancel');
         Route::post('/vendas', [PosController::class, 'sell'])->name('sell')->middleware('throttle:120,1');

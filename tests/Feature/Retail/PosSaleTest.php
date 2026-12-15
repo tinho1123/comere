@@ -253,6 +253,33 @@ class PosSaleTest extends TestCase
             ->assertJsonPath('data.status', CashRegisterSession::STATUS_CLOSED);
 
         $this->actingAs($this->user)->getJson($this->url('state'))->assertJsonPath('data.register', null);
+
+        // Relatório de fechamento para imprimir, com a falta registrada.
+        $this->actingAs($this->user)->get($response->json('data.report_url'))
+            ->assertOk()
+            ->assertSee('FECHAMENTO DE CAIXA')
+            ->assertSee('R$ 75,00')
+            ->assertSee('FALTA DE R$ 5,00');
+    }
+
+    #[Test]
+    public function the_register_report_shows_a_partial_reading_and_is_per_company(): void
+    {
+        $this->openRegister(50);
+        $this->actingAs($this->user)->postJson($this->url('register.movement'), ['type' => 'sangria', 'amount' => 20, 'reason' => 'Depósito banco'])->assertCreated();
+        $session = CashRegisterSession::firstOrFail();
+
+        $this->actingAs($this->user)->get($this->url('register.report', ['session' => $session->uuid]))
+            ->assertOk()
+            ->assertSee('LEITURA PARCIAL DO CAIXA')
+            ->assertSee('Depósito banco')
+            ->assertSee('R$ 30,00'); // 50 − 20
+
+        $other = Company::factory()->create(['retail_enabled' => true]);
+        $this->user->companies()->attach($other->id);
+        $this->actingAs($this->user)
+            ->get(route('admin.pos.register.report', ['company' => $other->uuid, 'session' => $session->uuid]))
+            ->assertNotFound();
     }
 
     #[Test]

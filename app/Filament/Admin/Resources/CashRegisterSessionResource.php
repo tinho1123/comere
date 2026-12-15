@@ -134,6 +134,12 @@ class CashRegisterSessionResource extends Resource
             ->defaultSort('opened_at', 'desc')
             ->recordActions([
                 Actions\ViewAction::make()->label('Ver conferência')->modalWidth('4xl'),
+                Actions\Action::make('print')
+                    ->label(fn (CashRegisterSession $record) => $record->isOpen() ? 'Leitura parcial' : 'Imprimir')
+                    ->icon('heroicon-o-printer')
+                    ->color('gray')
+                    ->url(fn (CashRegisterSession $record) => route('admin.pos.register.report', ['company' => Filament::getTenant()->uuid, 'session' => $record->uuid]))
+                    ->openUrlInNewTab(),
             ]);
     }
 
