@@ -88,3 +88,13 @@ A NFC-e é emitida automaticamente ao finalizar cada venda no PDV, **depois** qu
 **Servidor:** precisa da extensão `soap` do PHP (`apt install php8.4-soap` na VPS) e do agendador (`php artisan schedule:run` no cron a cada minuto).
 
 **Ainda não coberto:** valor aproximado dos tributos por item (tabela IBPT, Lei 12.741), FECP/ICMS-ST para regime normal e IBS/CBS da reforma tributária.
+
+## Entrada pelo código de barras do DANFE
+
+Em **Estoque → Entrada de notas → Ler código de barras da nota**, bipe o código de barras do DANFE (a chave de 44 números). O Comere usa o certificado A1 da loja (o mesmo da NFC-e) para buscar a NF-e completa na SEFAZ (Distribuição DF-e, Ambiente Nacional) e abre a mesma tela de conferência da entrada por XML.
+
+- A SEFAZ só libera o XML completo depois da **Ciência da Operação** (evento 210210), que o Comere registra sozinho. A liberação pode levar alguns minutos: a nota fica "Aguardando SEFAZ" em **Notas a receber** e o agendador (`fiscal:fetch-incoming`, a cada 5 min) tenta de novo e importa para conferência quando chegar. Depois de 48 h sem liberar, a nota fica indisponível e o caminho é o XML.
+- **Notas a receber** também lista, de hora em hora, as NF-e emitidas para o CNPJ da loja, mesmo sem o papel. "Importar" registra a ciência e traz a nota.
+- As notas de compra são consultadas sempre no ambiente de **produção**, mesmo com a NFC-e em homologação (são notas reais dos fornecedores).
+- A SEFAZ bloqueia por 1 h quem consulta demais (cStat 656); o Comere respeita esse intervalo.
+- **Enviar XML** continua como alternativa (nota antiga, SEFAZ fora do ar, loja sem certificado).

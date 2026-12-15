@@ -47,7 +47,7 @@ class PurchaseInvoiceResourceTest extends TestCase
     #[Test]
     public function the_list_page_renders(): void
     {
-        $this->get(PurchaseInvoiceResource::getUrl('index'))->assertOk()->assertSee('Importar XML da nota');
+        $this->get(PurchaseInvoiceResource::getUrl('index'))->assertOk()->assertSee('Ler código de barras da nota')->assertSee('Enviar XML');
     }
 
     #[Test]

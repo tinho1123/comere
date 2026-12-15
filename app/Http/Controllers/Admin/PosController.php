@@ -212,6 +212,12 @@ class PosController extends Controller
             }
         }
 
+        // SEFAZ respondeu: aproveita para mandar as notas que ficaram em
+        // contingência (sem depender só do cron), depois de responder ao caixa.
+        if ($fiscal?->status === FiscalDocument::STATUS_AUTHORIZED) {
+            $this->transmitPendingAfterResponse($company);
+        }
+
         $register = $this->registers->currentFor($company, $request->user());
 
         return response()->json([
@@ -367,6 +373,13 @@ class PosController extends Controller
     private function fiscalState(Company $company): array
     {
         $settings = $this->nfce->settingsFor($company);
+        $contingency = FiscalDocument::where('company_id', $company->id)
+            ->where('status', FiscalDocument::STATUS_CONTINGENCY)
+            ->count();
+
+        if ($contingency && $settings?->canIssue()) {
+            $this->transmitPendingAfterResponse($company);
+        }
 
         return [
             'active' => (bool) $settings?->canIssue(),
@@ -375,6 +388,17 @@ class PosController extends Controller
                 ->whereIn('status', [FiscalDocument::STATUS_CONTINGENCY, FiscalDocument::STATUS_REJECTED])
                 ->count(),
         ];
+    }
+
+    private function transmitPendingAfterResponse(Company $company): void
+    {
+        $hasPending = FiscalDocument::where('company_id', $company->id)
+            ->whereIn('status', [FiscalDocument::STATUS_CONTINGENCY, FiscalDocument::STATUS_PENDING])
+            ->exists();
+
+        if ($hasPending) {
+            app()->terminating(fn () => app(NfceService::class)->transmitPending($company, 10));
+        }
     }
 
     private function formatFiscal(?FiscalDocument $doc): array

@@ -335,4 +335,22 @@ class NfceTest extends TestCase
         $this->sefaz->mode = 'offline';
         $this->assertFalse($service->serviceStatus($settings)['ok']);
     }
+
+    #[Test]
+    public function next_authorized_sale_transmits_notes_left_in_contingency(): void
+    {
+        $this->configure();
+        $this->sefaz->mode = 'offline';
+        $product = $this->product();
+        $this->sell($product)->assertCreated()->assertJsonPath('data.fiscal.status', FiscalDocument::STATUS_CONTINGENCY);
+
+        $this->sefaz->mode = 'authorize';
+        $this->actingAs($this->user)->postJson($this->url('sell'), [
+            'items' => [['product' => $product->uuid, 'quantity' => 1]],
+            'payments' => [['method' => 'pix']],
+        ])->assertCreated()->assertJsonPath('data.fiscal.status', FiscalDocument::STATUS_AUTHORIZED);
+
+        $this->assertSame(0, FiscalDocument::where('status', FiscalDocument::STATUS_CONTINGENCY)->count());
+        $this->assertSame(2, FiscalDocument::where('status', FiscalDocument::STATUS_AUTHORIZED)->count());
+    }
 }
