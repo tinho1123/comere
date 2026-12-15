@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Admin\Pages\Dashboard;
+use App\Filament\Admin\Widgets\ExpiringBatchesWidget;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Order;
@@ -10,9 +11,11 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductsCategories;
 use App\Models\User;
+use App\Services\Stock\StockBatchService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -116,5 +119,40 @@ class AdminDashboardSmokeTest extends TestCase
         $response = $this->get(Dashboard::getUrl());
 
         $response->assertOk();
+    }
+
+    #[Test]
+    public function retail_dashboard_shows_expiring_batches()
+    {
+        $this->company->forceFill(['retail_enabled' => true])->save();
+        $category = ProductsCategories::create(['name' => 'Laticínios', 'active' => true]);
+
+        $product = Product::forceCreate([
+            'company_id' => $this->company->id,
+            'category_id' => $category->id,
+            'name' => 'Iogurte Natural',
+            'description' => '',
+            'amount' => 5,
+            'discounts' => 0,
+            'total_amount' => 5,
+            'quantity' => 4,
+            'tracks_expiry' => true,
+            'active' => true,
+        ]);
+        app(StockBatchService::class)->receive($product, 4, today()->addDays(2), 'L-01');
+
+        $this->get(Dashboard::getUrl(['tenant' => $this->company]))
+            ->assertOk()
+            ->assertSeeLivewire(ExpiringBatchesWidget::class);
+
+        Livewire::test(ExpiringBatchesWidget::class)->assertSee('Iogurte Natural');
+    }
+
+    #[Test]
+    public function dashboard_hides_expiry_widget_outside_retail()
+    {
+        $this->get(Dashboard::getUrl(['tenant' => $this->company]))
+            ->assertOk()
+            ->assertDontSeeLivewire(ExpiringBatchesWidget::class);
     }
 }
