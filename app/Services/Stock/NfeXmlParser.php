@@ -129,7 +129,15 @@ class NfeXmlParser
             'tax_quantity' => $taxQuantity,
             'unit_price' => $this->number($det, $p.'n:vUnCom'),
             'total_cost' => round(max(0, $cost), 2),
+            // Rastreabilidade (grupo <rastro>): lote e validade, quando o fornecedor informa.
+            'batch_code' => ($lot = $this->text($det, $p.'n:rastro/n:nLote')) ? mb_substr($lot, 0, 40) : null,
+            'expires_at' => $this->date($this->text($det, $p.'n:rastro/n:dVal')),
         ];
+    }
+
+    private function date(?string $value): ?string
+    {
+        return $value && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? $value : null;
     }
 
     /** "SEM GTIN" e vazio viram null. */

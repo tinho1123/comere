@@ -10,6 +10,7 @@ use App\Models\PurchaseInvoiceItem;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -182,9 +183,27 @@ class PurchaseInvoiceResource extends Resource
                                     : new HtmlString('<b>'.Product::quantityLabel($units, 'un').' un.</b> · custo '.self::money($cost).' cada');
                             }),
                     ]),
+                    Grid::make(4)->schema([
+                        TextInput::make('batch_code')
+                            ->label('Lote')
+                            ->maxLength(40)
+                            ->placeholder('Opcional'),
+                        DatePicker::make('expires_at')
+                            ->label('Validade')
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->minDate(today()->subYear())
+                            ->helperText(fn (Get $get) => self::tracksExpiry($get) ? 'Este produto controla validade.' : 'Preencha para controlar a validade deste produto.'),
+                    ])->hidden(fn (Get $get) => $get('action') === PurchaseInvoiceItem::ACTION_IGNORE),
                 ])
                 ->disabled(fn (?PurchaseInvoice $record) => $record?->isConfirmed()),
         ]);
+    }
+
+    private static function tracksExpiry(Get $get): bool
+    {
+        return $get('action') === PurchaseInvoiceItem::ACTION_LINK && $get('product_id')
+            && (bool) Product::where('company_id', Filament::getTenant()->id)->whereKey($get('product_id'))->value('tracks_expiry');
     }
 
     public static function table(Table $table): Table

@@ -37,6 +37,7 @@ class Product extends Model
         'barcode',
         'unit_type',
         'scale_code',
+        'tracks_expiry',
         'ncm',
         'cest',
         'cfop',
@@ -75,6 +76,7 @@ class Product extends Model
         'min_stock' => 'integer',
         'quantity' => Quantity::class,
         'scale_code' => 'integer',
+        'tracks_expiry' => 'boolean',
     ];
 
     /**
@@ -112,6 +114,11 @@ class Product extends Model
     public function hasCost(): bool
     {
         return $this->cost !== null && (float) $this->cost > 0;
+    }
+
+    public function batches(): HasMany
+    {
+        return $this->hasMany(StockBatch::class);
     }
 
     public function isWeighed(): bool

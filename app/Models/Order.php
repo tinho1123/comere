@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Stock\StockBatchService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -248,6 +249,7 @@ class Order extends Model
             foreach ($this->items()->with('product')->get() as $item) {
                 if ($item->product) {
                     Product::decrementStockSafely($item->product_id, $item->quantity);
+                    app(StockBatchService::class)->consume($item->product, (float) $item->quantity, $item);
                 }
             }
         }

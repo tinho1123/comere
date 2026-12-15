@@ -86,6 +86,11 @@ class ProductResource extends Resource
                             )
                             ->validationMessages(['unique' => 'Outro produto já usa este código de balança.'])
                             ->visible(fn () => (bool) Filament::getTenant()?->retailSettings()->bool('scale_enabled')),
+                        Forms\Components\Toggle::make('tracks_expiry')
+                            ->label('Controla validade (lotes)')
+                            ->helperText('Para perecíveis: cada entrada vira um lote com validade e a venda baixa do que vence primeiro.')
+                            ->visible(fn () => (bool) Filament::getTenant()?->isRetail())
+                            ->columnSpanFull(),
                     ]),
                 Forms\Components\Textarea::make('description')
                     ->label('Descrição')
@@ -471,7 +476,7 @@ class ProductResource extends Resource
     public static function getRelations(): array
     {
         return [
-            //
+            ProductResource\RelationManagers\BatchesRelationManager::class,
         ];
     }
 

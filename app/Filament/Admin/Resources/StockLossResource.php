@@ -4,7 +4,9 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\StockLossResource\Pages;
 use App\Models\Product;
+use App\Models\StockBatch;
 use App\Models\StockLoss;
+use App\Services\Stock\StockBatchService;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Facades\Filament;
@@ -58,9 +60,21 @@ class StockLossResource extends Resource
                     Forms\Components\TextInput::make('quantity')
                         ->label('Quantidade perdida')
                         ->numeric()
-                        ->minValue(1)
-                        ->maxValue(fn (Get $get): int => Product::find($get('product_id'))?->quantity ?? 1)
+                        ->minValue(fn (Get $get) => Product::find($get('product_id'))?->isWeighed() ? 0.001 : 1)
+                        ->integer(fn (Get $get) => ! Product::find($get('product_id'))?->isWeighed())
+                        ->maxValue(fn (Get $get): float => (float) (Product::find($get('product_id'))?->quantity ?? 1))
                         ->required(),
+
+                    Forms\Components\Select::make('stock_batch_id')
+                        ->label('Lote')
+                        ->helperText('Sem lote escolhido, sai do que vence primeiro.')
+                        ->options(fn (Get $get) => StockBatch::where('company_id', $companyId)
+                            ->where('product_id', $get('product_id'))
+                            ->available()
+                            ->fefo()
+                            ->get()
+                            ->mapWithKeys(fn ($b) => [$b->id => app(StockBatchService::class)->describe($b).' · saldo '.Product::quantityLabel($b->quantity, $b->product?->unit_type)]))
+                        ->visible(fn (Get $get) => (bool) Product::where('company_id', $companyId)->whereKey($get('product_id'))->value('tracks_expiry')),
 
                     Forms\Components\Select::make('reason')
                         ->label('Motivo')
@@ -87,7 +101,7 @@ class StockLossResource extends Resource
         return $table
             ->modifyQueryUsing(fn ($query) => $query
                 ->where('stock_losses.company_id', $companyId)
-                ->with('product')
+                ->with('product', 'batch')
             )
             ->columns([
                 Tables\Columns\TextColumn::make('product.name')
@@ -97,6 +111,8 @@ class StockLossResource extends Resource
 
                 Tables\Columns\TextColumn::make('quantity')
                     ->label('Quantidade')
+                    ->formatStateUsing(fn ($state, $record) => Product::quantityLabel($state, $record->product?->unit_type))
+                    ->description(fn ($record) => $record->batch ? app(StockBatchService::class)->describe($record->batch) : null)
                     ->sortable(),
 
                 Tables\Columns\TextColumn::make('reason')

@@ -139,6 +139,17 @@ class RetailModuleSettings extends Page implements HasForms
                             ->columnSpanFull(),
                     ])->columns(3),
 
+                Section::make('Validade')
+                    ->description('Vale para os produtos marcados com "Controla validade" no cadastro.')
+                    ->visible($enabled)
+                    ->schema([
+                        TextInput::make('expiry_alert_days')
+                            ->label('Avisar quando faltar quantos dias para vencer')
+                            ->numeric()->integer()->minValue(1)->maxValue(90)
+                            ->suffix('dias')
+                            ->required(),
+                    ]),
+
                 Section::make('Cupom')
                     ->description('O cupom do PDV é um comprovante simples, não fiscal.')
                     ->visible($enabled)
@@ -190,7 +201,7 @@ class RetailModuleSettings extends Page implements HasForms
         $settings['scale_code_length'] = (int) ($settings['scale_code_length'] ?? 4);
         $settings['scale_prefix'] = (string) ($settings['scale_prefix'] ?? '2');
 
-        foreach (['max_discount_percent', 'favored_due_days'] as $numeric) {
+        foreach (['max_discount_percent', 'favored_due_days', 'expiry_alert_days'] as $numeric) {
             $settings[$numeric] = (float) ($settings[$numeric] ?? RetailSettings::DEFAULTS[$numeric]);
         }
 

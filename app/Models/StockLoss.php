@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\Quantity;
+use App\Services\Stock\StockBatchService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,11 +23,21 @@ class StockLoss extends Model
 
         static::created(function (StockLoss $loss) {
             $loss->product()->decrement('quantity', $loss->quantity);
+
+            // Produto com validade: a perda sai do lote informado (ou do que vence primeiro).
+            if ($loss->product?->tracks_expiry) {
+                app(StockBatchService::class)->consume($loss->product, (float) $loss->quantity, loss: $loss, preferred: $loss->batch);
+            }
         });
 
         // Deleting a loss record (e.g. registered by mistake) must give the
         // stock back, or the product ends up permanently short by the
         // mistaken amount.
+        // Antes de apagar: os movimentos do lote somem junto (cascade).
+        static::deleting(function (StockLoss $loss) {
+            app(StockBatchService::class)->restoreLoss($loss);
+        });
+
         static::deleted(function (StockLoss $loss) {
             $loss->product()->increment('quantity', $loss->quantity);
         });
@@ -36,6 +47,7 @@ class StockLoss extends Model
         'uuid',
         'company_id',
         'product_id',
+        'stock_batch_id',
         'quantity',
         'reason',
         'notes',
@@ -58,5 +70,10 @@ class StockLoss extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(StockBatch::class, 'stock_batch_id');
     }
 }

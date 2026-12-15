@@ -40,6 +40,8 @@ class RetailSettings
         'scale_code_length' => 4,
         // price = total em reais com 2 casas; weight = peso em kg com 3 casas.
         'scale_value_type' => 'price',
+        // Validade: avisar lotes que vencem em até N dias.
+        'expiry_alert_days' => 7,
     ];
 
     private array $values;
