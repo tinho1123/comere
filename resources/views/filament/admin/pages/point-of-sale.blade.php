@@ -483,8 +483,9 @@
                     setTimeout(() => { const l = this.lines.find(x => x.n === n); if (l) l.fresh = false; }, 800);
                     const total = Math.round(this.activeLines.filter(l => l.uuid === p.uuid).reduce((s, l) => s + l.quantity, 0) * 1000) / 1000;
                     if (total > p.stock) this.say('Atenção: o estoque do sistema para "' + p.name + '" é ' + (kg ? p.stock.toLocaleString('pt-BR') + ' kg' : p.stock) + '.', 'err');
+                    else if (p.expired_batch) { this.beep(false); this.say('Atenção: há lote vencido de "' + p.name + '" no estoque (venceu em ' + p.expired_batch + '). Confira a validade na embalagem.', 'err'); }
                     else this.say('Item ' + n + ' registrado.', 'ok');
-                    this.beep(true);
+                    if (!p.expired_batch) this.beep(true);
                     this.$nextTick(() => { const el = this.$refs.list; if (el) el.scrollTop = el.scrollHeight; });
                 },
 

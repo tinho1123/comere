@@ -28,7 +28,10 @@ use Illuminate\Validation\ValidationException;
  */
 class PurchaseInvoiceService
 {
-    public function __construct(private NfeXmlParser $parser) {}
+    public function __construct(
+        private NfeXmlParser $parser,
+        private StockBatchService $batches,
+    ) {}
 
     public function import(Company $company, User $user, string $xml): PurchaseInvoice
     {
@@ -88,6 +91,8 @@ class PurchaseInvoiceService
                     'product_id' => $product?->id,
                     'units_per_package' => $factor,
                     'match_source' => $source,
+                    'batch_code' => $item['batch_code'] ?? null,
+                    'expires_at' => $item['expires_at'] ?? null,
                 ]);
             }
 
@@ -211,6 +216,15 @@ class PurchaseInvoiceService
                     'purchase_unit_size' => max(1, $item->units_per_package),
                 ])->save();
                 Product::restoreStock($product->id, $units);
+
+                // Produto com validade (ou nota com lote/validade): vira um lote.
+                if ($item->expires_at || $item->batch_code) {
+                    $product->forceFill(['tracks_expiry' => true])->save();
+                }
+
+                if ($product->tracks_expiry) {
+                    $this->batches->receive($product, (float) $units, $item->expires_at, $item->batch_code, $unitCost, $item);
+                }
 
                 $item->update(['product_id' => $product->id]);
 

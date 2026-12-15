@@ -12,6 +12,7 @@ use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Fiscal\NfceService;
+use App\Services\Stock\StockBatchService;
 use App\Support\Money;
 use App\Support\ScaleLabel;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,7 @@ class PosSaleService
     public function __construct(
         private CashRegisterService $registers,
         private NfceService $nfce,
+        private StockBatchService $batches,
     ) {}
 
     /**
@@ -141,7 +143,7 @@ class PosSaleService
                 /** @var Product $product */
                 $product = $line['product'];
 
-                OrderItem::create([
+                $orderItem = OrderItem::create([
                     'uuid' => (string) Str::uuid(),
                     'order_id' => $order->id,
                     'product_id' => $product->id,
@@ -155,6 +157,7 @@ class PosSaleService
                 ]);
 
                 Product::decrementStockSafely($product->id, $line['quantity']);
+                $this->batches->consume($product, (float) $line['quantity'], $orderItem);
 
                 if ($isFavored) {
                     $favoredTotal = round($line['total'] * $favoredFactor, 2);
@@ -246,6 +249,7 @@ class PosSaleService
 
             foreach ($order->items as $item) {
                 if ($item->product_id) {
+                    $this->batches->restoreOrderItem($item);
                     Product::restoreStock($item->product_id, (float) $item->quantity);
                 }
             }

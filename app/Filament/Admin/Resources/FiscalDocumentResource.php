@@ -98,7 +98,7 @@ class FiscalDocumentResource extends Resource
                 Tables\Filters\SelectFilter::make('status')->label('Situação')->options(FiscalDocument::statusLabels()),
                 Tables\Filters\Filter::make('month')
                     ->label('Mês atual')
-                    ->query(fn (Builder $q) => $q->whereBetween('issued_at', [now()->startOfMonth(), now()->endOfMonth()])),
+                    ->query(fn (Builder $query) => $query->whereBetween('issued_at', [now()->startOfMonth(), now()->endOfMonth()])),
             ])
             ->recordActions([
                 Action::make('danfce')

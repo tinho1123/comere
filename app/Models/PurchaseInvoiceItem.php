@@ -17,10 +17,11 @@ class PurchaseInvoiceItem extends Model
     protected $fillable = [
         'uuid', 'company_id', 'purchase_invoice_id', 'item_number', 'supplier_code', 'ean', 'ean_unit',
         'description', 'ncm', 'cfop', 'unit', 'quantity', 'unit_price', 'total_cost', 'action', 'product_id',
-        'units_per_package', 'sale_price', 'match_source',
+        'units_per_package', 'sale_price', 'match_source', 'batch_code', 'expires_at',
     ];
 
     protected $casts = [
+        'expires_at' => 'date',
         'quantity' => 'decimal:4',
         'unit_price' => 'decimal:4',
         'total_cost' => 'decimal:2',

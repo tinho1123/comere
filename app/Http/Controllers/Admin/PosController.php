@@ -16,6 +16,7 @@ use App\Services\Fiscal\NfceService;
 use App\Services\Retail\CashRegisterService;
 use App\Services\Retail\PosSaleService;
 use App\Services\Retail\ProductCsvImporter;
+use App\Services\Stock\StockBatchService;
 use App\Support\Money;
 use App\Support\ScaleLabel;
 use chillerlan\QRCode\QRCode;
@@ -433,6 +434,8 @@ class PosController extends Controller
             'stock' => round((float) $product->quantity, 3),
             'image_url' => $product->image ? asset('storage/'.$product->image) : null,
             'fiscal_ok' => (bool) preg_match('/^\d{8}$/', (string) $product->ncm),
+            // Validade: o lote que sai agora (FEFO) já venceu? O PDV avisa o operador.
+            'expired_batch' => app(StockBatchService::class)->expiredBatchOf($product)?->expires_at?->format('d/m/Y'),
             'barcode_is_gtin' => $product->barcode ? Barcode::looksLikeGtin($product->barcode) : false,
         ];
     }

@@ -317,6 +317,8 @@ class NfceTest extends TestCase
         $this->sefaz->mode = 'authorize';
         Livewire::test(ListFiscalDocuments::class)
             ->assertCanSeeTableRecords([$doc])
+            ->filterTable('month')
+            ->assertCanSeeTableRecords([$doc])
             ->callTableAction('retry', $doc);
 
         $this->assertSame(FiscalDocument::STATUS_AUTHORIZED, $doc->fresh()->status);
