@@ -3,8 +3,11 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Support\RetailSettings;
+use App\Support\ScaleLabel;
 use BackedEnum;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -15,6 +18,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 
 /**
  * Liga/desliga o módulo Varejo (mercadinho) e ajusta como o PDV se comporta.
@@ -101,6 +105,40 @@ class RetailModuleSettings extends Page implements HasForms
                             ->visible(fn (Get $get) => (bool) $get('allow_favored')),
                     ])->columns(2),
 
+                Section::make('Balança (etiqueta com código de barras)')
+                    ->description('Para hortifruti, frios, açougue e padaria. A balança imprime uma etiqueta com código de barras que começa com o prefixo, traz o código do produto (PLU) e o preço ou o peso. Configure igual ao formato programado na balança.')
+                    ->visible($enabled)
+                    ->schema([
+                        Toggle::make('scale_enabled')
+                            ->label('Ler etiquetas da balança no PDV')
+                            ->live()
+                            ->columnSpanFull(),
+                        TextInput::make('scale_prefix')
+                            ->label('Prefixo')
+                            ->helperText('Quase sempre 2.')
+                            ->maxLength(2)->regex('/^\d{1,2}$/')
+                            ->required(fn (Get $get) => (bool) $get('scale_enabled'))
+                            ->visible(fn (Get $get) => (bool) $get('scale_enabled'))
+                            ->live(onBlur: true),
+                        Select::make('scale_code_length')
+                            ->label('Dígitos do código do produto')
+                            ->options([4 => '4 dígitos', 5 => '5 dígitos', 6 => '6 dígitos'])
+                            ->selectablePlaceholder(false)
+                            ->visible(fn (Get $get) => (bool) $get('scale_enabled'))
+                            ->live(),
+                        Select::make('scale_value_type')
+                            ->label('A etiqueta traz')
+                            ->options([ScaleLabel::VALUE_PRICE => 'O preço total (R$)', ScaleLabel::VALUE_WEIGHT => 'O peso (kg)'])
+                            ->selectablePlaceholder(false)
+                            ->visible(fn (Get $get) => (bool) $get('scale_enabled'))
+                            ->live(),
+                        Placeholder::make('scale_example')
+                            ->label('Como fica a etiqueta')
+                            ->visible(fn (Get $get) => (bool) $get('scale_enabled'))
+                            ->content(fn (Get $get) => self::scaleExample($get))
+                            ->columnSpanFull(),
+                    ])->columns(3),
+
                 Section::make('Cupom')
                     ->description('O cupom do PDV é um comprovante simples, não fiscal.')
                     ->visible($enabled)
@@ -119,6 +157,27 @@ class RetailModuleSettings extends Page implements HasForms
             ->statePath('data');
     }
 
+    private static function scaleExample(Get $get): HtmlString
+    {
+        $prefix = preg_replace('/\D/', '', (string) $get('scale_prefix')) ?: '2';
+        $codeLength = (int) ($get('scale_code_length') ?: 4);
+        $type = (string) ($get('scale_value_type') ?: ScaleLabel::VALUE_PRICE);
+        $valueLength = 12 - strlen($prefix) - $codeLength;
+        $label = new ScaleLabel($prefix, $codeLength, $type);
+        $code = $label->make(12, $type === ScaleLabel::VALUE_WEIGHT ? 0.532 : 15.90);
+
+        $pattern = e($prefix).' '.str_repeat('C', $codeLength).' '.str_repeat($type === ScaleLabel::VALUE_WEIGHT ? 'P' : 'V', $valueLength).' D';
+        $meaning = $type === ScaleLabel::VALUE_WEIGHT
+            ? 'P = peso em gramas'
+            : 'V = preço total em centavos';
+
+        return new HtmlString(
+            '<code style="font-size:15px;letter-spacing:.08em">'.$pattern.'</code><br>'
+            .'<span style="opacity:.75">C = código do produto na balança · '.$meaning.' · D = dígito verificador</span><br>'
+            .'Exemplo: produto 12, '.($type === ScaleLabel::VALUE_WEIGHT ? '0,532 kg' : 'R$ 15,90').' → <code>'.$code.'</code>'
+        );
+    }
+
     public function save(): void
     {
         $data = $this->form->getState();
@@ -127,6 +186,9 @@ class RetailModuleSettings extends Page implements HasForms
         $settings = array_intersect_key($data, RetailSettings::DEFAULTS);
         // Mantém o que estava salvo para campos escondidos (módulo desligado).
         $settings = array_merge($company->retailSettings()->toArray(), $settings);
+
+        $settings['scale_code_length'] = (int) ($settings['scale_code_length'] ?? 4);
+        $settings['scale_prefix'] = (string) ($settings['scale_prefix'] ?? '2');
 
         foreach (['max_discount_percent', 'favored_due_days'] as $numeric) {
             $settings[$numeric] = (float) ($settings[$numeric] ?? RetailSettings::DEFAULTS[$numeric]);

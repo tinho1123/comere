@@ -12,6 +12,8 @@ use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Fiscal\NfceService;
+use App\Support\Money;
+use App\Support\ScaleLabel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -65,39 +67,38 @@ class PosSaleService
             [$client, $clientName] = $this->resolveFavoredClient($company, $data);
         }
 
-        $quantities = $this->mergeQuantities($data['items'] ?? []);
+        $requested = $this->normalizeItems($company, $data['items'] ?? []);
 
-        return DB::transaction(function () use ($company, $user, $data, $settings, $tenders, $paymentMethod, $register, $isFavored, $client, $clientName, $quantities) {
+        return DB::transaction(function () use ($company, $user, $data, $settings, $tenders, $paymentMethod, $register, $isFavored, $client, $clientName, $requested) {
             $products = Product::where('company_id', $company->id)
-                ->whereIn('uuid', array_keys($quantities))
+                ->whereIn('id', array_unique(array_column($requested, 'product_id')))
                 ->lockForUpdate()
                 ->get()
-                ->keyBy('uuid');
+                ->keyBy('id');
 
             $lines = [];
-            foreach ($quantities as $uuid => $quantity) {
-                $product = $products->get($uuid);
+            $perProduct = [];
+            foreach ($requested as $item) {
+                $product = $products->get($item['product_id']);
 
                 if (! $product || ! $product->active) {
                     throw ValidationException::withMessages(['items' => 'Um dos produtos não está mais disponível. Remova e bipe de novo.']);
                 }
 
-                if ($settings->bool('block_without_stock') && ! $product->hasSufficientStock($quantity)) {
-                    throw ValidationException::withMessages([
-                        'items' => "Estoque insuficiente para \"{$product->name}\". Disponível: {$product->quantity}.",
-                    ]);
+                $lines[] = $line = $this->priceLine($product, $item, $isFavored, $settings->scaleLabel());
+                $perProduct[$product->id] = round(($perProduct[$product->id] ?? 0) + $line['quantity'], 3);
+            }
+
+            if ($settings->bool('block_without_stock')) {
+                foreach ($perProduct as $productId => $quantity) {
+                    $product = $products->get($productId);
+
+                    if (! $product->hasSufficientStock($quantity)) {
+                        throw ValidationException::withMessages([
+                            'items' => "Estoque insuficiente para \"{$product->name}\". Disponível: {$product->formatQuantity()}.",
+                        ]);
+                    }
                 }
-
-                $unitPrice = ($isFavored && (float) $product->favored_price > 0)
-                    ? (float) $product->favored_price
-                    : $product->salePrice();
-
-                $lines[] = [
-                    'product' => $product,
-                    'quantity' => $quantity,
-                    'unit_price' => round($unitPrice, 2),
-                    'total' => round($unitPrice * $quantity, 2),
-                ];
             }
 
             $subtotal = round(array_sum(array_column($lines, 'total')), 2);
@@ -245,7 +246,7 @@ class PosSaleService
 
             foreach ($order->items as $item) {
                 if ($item->product_id) {
-                    Product::restoreStock($item->product_id, (int) $item->quantity);
+                    Product::restoreStock($item->product_id, (float) $item->quantity);
                 }
             }
 
@@ -264,26 +265,120 @@ class PosSaleService
     /**
      * @return array<string, int> uuid do produto => quantidade somada
      */
-    private function mergeQuantities(array $items): array
+    /**
+     * Itens do PDV na ordem em que foram lançados. Produto comum repetido é
+     * somado na primeira linha; cada etiqueta de balança é uma linha própria
+     * (peso e preço dela).
+     *
+     * @return array<int, array{product_id: int, quantity: float, label: ?array{code: int, value: float, raw: string}}>
+     */
+    public function normalizeItems(Company $company, array $items): array
     {
-        $quantities = [];
+        $scale = $company->retailSettings()->scaleLabel();
+        $uuids = collect($items)->pluck('product')->filter()->map(fn ($u) => (string) $u)->unique()->values();
+        $byUuid = $uuids->isEmpty() ? collect() : Product::where('company_id', $company->id)->whereIn('uuid', $uuids)->get(['id', 'uuid', 'name', 'unit_type'])->keyBy('uuid');
+
+        $lines = [];
+        $merged = [];
 
         foreach ($items as $item) {
-            $uuid = (string) ($item['product'] ?? '');
-            $quantity = (int) ($item['quantity'] ?? 0);
+            $raw = trim((string) ($item['label'] ?? ''));
 
-            if ($uuid === '' || $quantity < 1) {
+            if ($raw !== '') {
+                $label = $scale?->parse($raw);
+
+                if (! $label) {
+                    throw ValidationException::withMessages(['items' => "Etiqueta de balança inválida ({$raw}). Bipe de novo ou confira a configuração da balança."]);
+                }
+
+                $productId = Product::where('company_id', $company->id)->where('scale_code', $label['code'])->value('id');
+
+                if (! $productId) {
+                    throw ValidationException::withMessages(['items' => "Nenhum produto com o código de balança {$label['code']}."]);
+                }
+
+                $lines[] = ['product_id' => $productId, 'quantity' => 0.0, 'label' => $label + ['raw' => $raw]];
+
                 continue;
             }
 
-            $quantities[$uuid] = ($quantities[$uuid] ?? 0) + $quantity;
+            $product = $byUuid->get((string) ($item['product'] ?? ''));
+            $quantity = round((float) ($item['quantity'] ?? 0), 3);
+
+            if (! $product) {
+                throw ValidationException::withMessages(['items' => 'Um dos produtos não está mais disponível. Remova e bipe de novo.']);
+            }
+
+            if ($quantity <= 0) {
+                continue;
+            }
+
+            if (! $product->isWeighed() && fmod($quantity, 1.0) !== 0.0) {
+                throw ValidationException::withMessages(['items' => "\"{$product->name}\" é vendido por unidade: a quantidade tem que ser inteira."]);
+            }
+
+            if (isset($merged[$product->id])) {
+                $lines[$merged[$product->id]]['quantity'] = round($lines[$merged[$product->id]]['quantity'] + $quantity, 3);
+
+                continue;
+            }
+
+            $merged[$product->id] = count($lines);
+            $lines[] = ['product_id' => $product->id, 'quantity' => $quantity, 'label' => null];
         }
 
-        if ($quantities === []) {
+        if ($lines === []) {
             throw ValidationException::withMessages(['items' => 'Bipe pelo menos um produto.']);
         }
 
-        return $quantities;
+        return $lines;
+    }
+
+    /** IDs dos produtos de uma lista de itens do PDV (inclui as etiquetas de balança). */
+    public function productIdsFor(Company $company, array $items): array
+    {
+        return array_values(array_unique(array_column($this->normalizeItems($company, $items), 'product_id')));
+    }
+
+    /**
+     * Preço de uma linha. Etiqueta com preço: o total é o da etiqueta e o
+     * peso sai dele. Etiqueta com peso: total = peso × preço do quilo.
+     *
+     * @return array{product: Product, quantity: float, unit_price: float, total: float}
+     */
+    private function priceLine(Product $product, array $item, bool $isFavored, ?ScaleLabel $scale): array
+    {
+        $favoredPrice = ($isFavored && (float) $product->favored_price > 0) ? round((float) $product->favored_price, 2) : null;
+        $unitPrice = $favoredPrice ?? round($product->salePrice(), 2);
+        $label = $item['label'];
+
+        if ($label === null) {
+            $quantity = (float) $item['quantity'];
+
+            return ['product' => $product, 'quantity' => $quantity, 'unit_price' => $unitPrice, 'total' => Money::lineTotal($unitPrice, $quantity)];
+        }
+
+        if ($scale?->valueType === ScaleLabel::VALUE_WEIGHT) {
+            $quantity = (float) $label['value'];
+
+            return ['product' => $product, 'quantity' => $quantity, 'unit_price' => $unitPrice, 'total' => Money::lineTotal($unitPrice, $quantity)];
+        }
+
+        // Etiqueta com o preço: o peso é deduzido do preço do quilo.
+        $regular = round($product->salePrice(), 2);
+
+        if ($regular <= 0) {
+            throw ValidationException::withMessages(['items' => "\"{$product->name}\" está sem preço de venda: não dá para calcular o peso da etiqueta."]);
+        }
+
+        $quantity = max(0.001, round($label['value'] / $regular, 3));
+
+        return [
+            'product' => $product,
+            'quantity' => $quantity,
+            'unit_price' => $unitPrice,
+            'total' => $favoredPrice !== null ? Money::lineTotal($favoredPrice, $quantity) : round((float) $label['value'], 2),
+        ];
     }
 
     private function validatedDiscount(float $discount, float $subtotal, float $maxPercent): float

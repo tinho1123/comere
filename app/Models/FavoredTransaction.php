@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\Quantity;
 use App\Services\PushNotificationService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -40,7 +41,7 @@ class FavoredTransaction extends Model
         'total_amount' => 'decimal:2',
         'favored_total' => 'decimal:2',
         'favored_paid_amount' => 'decimal:2',
-        'quantity' => 'integer',
+        'quantity' => Quantity::class,
         'active' => 'boolean',
         'due_date' => 'date',
     ];

@@ -79,7 +79,7 @@
                     <tr>
                         <td>{{ $loop->iteration }}</td>
                         <td>{{ \Illuminate\Support\Str::limit($item->product_name, 22, '') }}</td>
-                        <td class="r">{{ $item->quantity }} UN</td>
+                        <td class="r">{{ $item->product?->isWeighed() ? number_format((float) $item->quantity, 3, ',', '.').' KG' : ((int) $item->quantity).' UN' }}</td>
                         <td class="r">{{ $brl($item->unit_price) }}</td>
                         <td class="r">{{ $brl($item->total_amount) }}</td>
                     </tr>

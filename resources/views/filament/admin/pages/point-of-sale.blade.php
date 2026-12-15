@@ -168,6 +168,7 @@
                 movAmount: null,
                 cancelNumber: null,
                 _qty: null,
+                _weighProduct: null,
 
                 async init() {
                     setInterval(() => this.now = new Date(), 15000);
@@ -214,8 +215,17 @@
                 get activeLines() { return this.lines.filter(l => !l.canceled); },
                 get isFavored() { return this.payments.some(p => p.method === 'favored'); },
                 unit(l) { return this.isFavored && l.favored_price ? l.favored_price : l.price; },
-                get itemsCount() { return this.activeLines.reduce((s, l) => s + l.quantity, 0); },
-                get subtotal() { return Math.round(this.activeLines.reduce((s, l) => s + this.unit(l) * l.quantity, 0) * 100) / 100; },
+                // Etiqueta com preço: o total é o da etiqueta (menos no fiado com preço próprio).
+                lineTotal(l) {
+                    if (l.fixedTotal != null && !(this.isFavored && l.favored_price)) return l.fixedTotal;
+                    // Centavos × miligramas em inteiros, meio para cima — igual ao servidor (App\Support\Money).
+                    return Math.round(Math.round(this.unit(l) * 100) * Math.round(l.quantity * 1000) / 1000) / 100;
+                },
+                round2(v) { return Math.round(Number((v * 100).toPrecision(15))) / 100; },
+                isKg(l) { return l && l.unit_type === 'kg'; },
+                qtyText(l) { return this.isKg(l) ? l.quantity.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' kg' : String(l.quantity); },
+                get itemsCount() { return this.activeLines.reduce((s, l) => s + (this.isKg(l) ? 1 : l.quantity), 0); },
+                get subtotal() { return this.round2(this.activeLines.reduce((s, l) => s + this.lineTotal(l), 0)); },
                 get total() { return Math.max(0, Math.round((this.subtotal - this.discount) * 100) / 100); },
                 get paid() { return Math.round(this.payments.reduce((s, p) => s + p.amount, 0) * 100) / 100; },
                 get remaining() { return Math.round((this.total - this.paid) * 100) / 100; },
@@ -238,6 +248,7 @@
                         discount: 'Desconto na venda (valor ou %)',
                         client: 'Cliente do fiado (nome)',
                         cpf: 'CPF na nota?',
+                        weight: 'Peso (kg) de ' + (this._weighProduct ? this._weighProduct.name : ''),
                         pay: 'Forma de pagamento (1 a ' + this.methods.length + ')',
                         payAmount: 'Valor em ' + this.methodLabel(this.payMethod),
                         confirmCancel: 'Cancelar a venda inteira?',
@@ -258,6 +269,7 @@
                         cancelItem: 'Enter sem número cancela o último item  ·  Esc volta',
                         discount: 'Ex.: 5 ou 5,50 ou 10%  ·  0 tira o desconto  ·  Esc volta',
                         client: '↑ ↓ escolhe um cadastrado  ·  Enter usa o nome digitado  ·  Esc volta',
+                        weight: 'Ex.: 0,350 = 350 g  ·  Enter lança  ·  Esc volta (ou bipe a etiqueta da balança)',
                         cpf: 'Digite o CPF e Enter  ·  Enter vazio = sem CPF  ·  Esc volta aos itens',
                         pay: 'Tecle o número da forma  ·  Backspace tira o último pagamento  ·  Esc volta aos itens',
                         payAmount: 'Enter sem valor = ' + this.money(Math.max(this.remaining, 0)) + '  ·  Esc volta',
@@ -404,7 +416,7 @@
                         case 'open': return this.openRegister(raw);
                         case 'sale': return raw ? this.scan(raw) : null;
                         case 'search':
-                            if (this.results[this.active]) { const p = this.results[this.active]; const q = this._qty || 1; this._qty = null; this.go('sale'); this.addLine(p, q); }
+                            if (this.results[this.active]) { const p = this.results[this.active]; const q = this._qty; this._qty = null; this.go('sale'); this.addLine(p, q); }
                             return;
                         case 'price': return raw ? this.checkPrice(raw) : this.go('sale');
                         case 'cancelItem': return this.cancelItem(raw);
@@ -412,6 +424,13 @@
                         case 'client': return this.pickClient(raw);
                         case 'payAmount': return this.addPayment(raw);
                         case 'cpf': return this.setCpf(raw);
+                        case 'weight': {
+                            if (/^\d{13}$/.test(raw)) { this._weighProduct = null; this.go('sale'); return this.scan(raw); }
+                            const kg = this.num(raw);
+                            if (!kg || kg <= 0 || kg > 999) { this.say('Peso inválido. Ex.: 0,350 para 350 gramas.', 'err'); this.input = ''; return; }
+                            const p = this._weighProduct; this._weighProduct = null; this.go('sale');
+                            return this.addLine(p, Math.round(kg * 1000) / 1000);
+                        }
                         case 'close': return this.closeRegister(raw);
                         case 'movAmount': {
                             const v = this.num(raw);
@@ -430,33 +449,40 @@
                 },
 
                 async scan(raw) {
-                    let qty = 1; let code = raw;
-                    const m = raw.match(/^(\d{1,4})\s*[*xX]\s*(.*)$/);
-                    if (m) { qty = parseInt(m[1], 10); code = m[2].trim(); }
-                    if (qty < 1) { this.say('Quantidade inválida.', 'err'); return; }
+                    let qty = null; let code = raw;
+                    // "3*código" (unidades) ou "0,350*código" (kg)
+                    const m = raw.match(/^(\d{1,4}(?:[.,]\d{1,3})?)\s*[*xX]\s*(.*)$/);
+                    if (m) { qty = this.num(m[1]); code = m[2].trim(); }
+                    if (qty !== null && !(qty > 0)) { this.say('Quantidade inválida.', 'err'); return; }
                     if (this.needsRegister) { this.say('Abra o caixa antes de vender.', 'err'); return; }
-                    if (!code) { this._qty = qty; this.go('search'); this.say(qty + ' unidades: busque o produto pelo nome.', 'info'); return; }
+                    if (!code) { this._qty = qty; this.go('search'); this.say(qty + ' — busque o produto pelo nome.', 'info'); return; }
                     this.input = '';
                     try {
                         const res = await this.request(this.config.urls.products + '?q=' + encodeURIComponent(code));
                         const exact = res.exact ? res.data[0] : (res.data.length === 1 ? res.data[0] : null);
+                        if (exact && exact.scale) { this.addLine(exact, exact.scale.quantity, exact.scale); return; }
                         if (exact) { this.addLine(exact, qty); return; }
                         if (res.data.length > 1) { this._qty = qty; this.mode = 'search'; this.input = code; this.results = res.data; this.active = 0; this.say('Mais de um produto encontrado: escolha com ↑ ↓ e Enter.', 'info'); return; }
                         this.beep(false); this.say('Produto não encontrado: ' + code, 'err');
                     } catch (e) { this.beep(false); this.say(e.message, 'err'); }
                 },
 
-                addLine(p, qty) {
+                addLine(p, qty, scale = null) {
                     if (this.fiscal.active && p.fiscal_ok === false) {
                         this.beep(false);
                         this.say('"' + p.name + '" está sem NCM no cadastro e não pode sair na NFC-e. Peça para cadastrar o NCM do produto.', 'err');
                         return;
                     }
+                    const kg = p.unit_type === 'kg';
+                    // Produto por peso sem etiqueta e sem peso digitado: pede o peso.
+                    if (kg && !scale && qty == null) { this._weighProduct = p; this.go('weight'); this.say('Coloque na balança e digite o peso de "' + p.name + '" (' + this.money(p.price) + '/kg).', 'info'); return; }
+                    qty = qty == null ? 1 : qty;
+                    if (!kg && !Number.isInteger(qty)) { this.beep(false); this.say('"' + p.name + '" é vendido por unidade: a quantidade tem que ser inteira.', 'err'); return; }
                     const n = ++this.seq;
-                    this.lines.push({ n, uuid: p.uuid, name: p.name, barcode: p.barcode, price: p.price, favored_price: p.favored_price, stock: p.stock, quantity: qty, canceled: false, fresh: true });
+                    this.lines.push({ n, uuid: p.uuid, name: p.name, barcode: scale ? scale.label : p.barcode, unit_type: p.unit_type, price: p.price, favored_price: p.favored_price, stock: p.stock, quantity: qty, label: scale ? scale.label : null, fixedTotal: scale ? scale.total : null, canceled: false, fresh: true });
                     setTimeout(() => { const l = this.lines.find(x => x.n === n); if (l) l.fresh = false; }, 800);
-                    const total = this.activeLines.filter(l => l.uuid === p.uuid).reduce((s, l) => s + l.quantity, 0);
-                    if (total > p.stock) this.say('Atenção: o estoque do sistema para "' + p.name + '" é ' + p.stock + '.', 'err');
+                    const total = Math.round(this.activeLines.filter(l => l.uuid === p.uuid).reduce((s, l) => s + l.quantity, 0) * 1000) / 1000;
+                    if (total > p.stock) this.say('Atenção: o estoque do sistema para "' + p.name + '" é ' + (kg ? p.stock.toLocaleString('pt-BR') + ' kg' : p.stock) + '.', 'err');
                     else this.say('Item ' + n + ' registrado.', 'ok');
                     this.beep(true);
                     this.$nextTick(() => { const el = this.$refs.list; if (el) el.scrollTop = el.scrollHeight; });
@@ -560,9 +586,13 @@
                     this.busy = true; this.say('Registrando a venda…', 'info');
                     try {
                         const items = {};
-                        this.activeLines.forEach(l => items[l.uuid] = (items[l.uuid] || 0) + l.quantity);
+                        const labels = [];
+                        this.activeLines.forEach(l => {
+                            if (l.label) { labels.push({ label: l.label }); return; }
+                            items[l.uuid] = Math.round(((items[l.uuid] || 0) + l.quantity) * 1000) / 1000;
+                        });
                         const payload = {
-                            items: Object.entries(items).map(([product, quantity]) => ({ product, quantity })),
+                            items: Object.entries(items).map(([product, quantity]) => ({ product, quantity })).concat(labels),
                             payments: this.payments,
                             discount_amount: this.discount || null,
                             client: this.client ? this.client.uuid : null,
@@ -670,7 +700,7 @@
                         <div>
                             <div class="lbl" x-text="'Item ' + String(lastLine.n).padStart(3, '0')"></div>
                             <div class="name" x-text="lastLine.name"></div>
-                            <div class="calc" x-text="lastLine.quantity + ' × ' + money(unit(lastLine)) + ' = ' + money(unit(lastLine) * lastLine.quantity)"></div>
+                            <div class="calc" x-text="qtyText(lastLine) + ' × ' + money(unit(lastLine)) + (isKg(lastLine) ? '/kg' : '') + ' = ' + money(lineTotal(lastLine))"></div>
                         </div>
                     </template>
                     <template x-if="!lastLine">
@@ -684,9 +714,9 @@
                         <div class="pos-row" :class="{ cancel: l.canceled, hl: highlight === l.n && !l.canceled, new: l.fresh }">
                             <span class="n" x-text="String(l.n).padStart(3, '0')"></span>
                             <div style="min-width:0"><div class="d" x-text="l.name"></div><div class="c" x-text="l.canceled ? 'ITEM CANCELADO' : (l.barcode || '')"></div></div>
-                            <span class="r v" x-text="l.quantity"></span>
+                            <span class="r v" x-text="qtyText(l)"></span>
                             <span class="r v" x-text="money(unit(l))"></span>
-                            <span class="r v" style="font-weight:700" x-text="money(unit(l) * l.quantity)"></span>
+                            <span class="r v" style="font-weight:700" x-text="money(lineTotal(l))"></span>
                         </div>
                     </template>
                     <div class="pos-empty" x-show="!lines.length"><div>Nenhum item na venda.<br>Bipe um produto ou tecle <b>F1</b> para ver as teclas.</div></div>

@@ -56,9 +56,12 @@ class PurchaseInvoiceItem extends Model
     }
 
     /** Unidades que entram no estoque (quantidade da nota × unidades por embalagem). */
-    public function stockUnits(): int
+    /** Unidades que entram no estoque (kg com 3 casas para produto por peso). */
+    public function stockUnits(): int|float
     {
-        return (int) round((float) $this->quantity * max(1, (int) $this->units_per_package));
+        $units = round((float) $this->quantity * max(1, (int) $this->units_per_package), 3);
+
+        return fmod($units, 1.0) === 0.0 ? (int) $units : $units;
     }
 
     /** Custo de cada unidade de estoque, com impostos e despesas da nota rateados. */

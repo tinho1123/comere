@@ -32,6 +32,14 @@ class RetailSettings
         'hide_restaurant_modules' => true,
         // Som de confirmação ao bipar um produto.
         'beep_on_scan' => true,
+        // Etiqueta da balança (EAN-13 que começa com o prefixo): produto pelo
+        // código de balança e o preço total ou o peso embutidos.
+        'scale_enabled' => false,
+        'scale_prefix' => '2',
+        // Dígitos do código do produto logo depois do prefixo (4, 5 ou 6).
+        'scale_code_length' => 4,
+        // price = total em reais com 2 casas; weight = peso em kg com 3 casas.
+        'scale_value_type' => 'price',
     ];
 
     private array $values;
@@ -63,6 +71,19 @@ class RetailSettings
     public function favoredDueDays(): int
     {
         return max(1, (int) $this->get('favored_due_days'));
+    }
+
+    public function scaleLabel(): ?ScaleLabel
+    {
+        if (! $this->bool('scale_enabled')) {
+            return null;
+        }
+
+        return new ScaleLabel(
+            (string) $this->get('scale_prefix'),
+            (int) $this->get('scale_code_length'),
+            (string) $this->get('scale_value_type'),
+        );
     }
 
     public function toArray(): array

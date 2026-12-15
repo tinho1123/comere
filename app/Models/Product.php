@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\Quantity;
 use App\Rules\Barcode;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -27,9 +28,15 @@ class Product extends Model
         });
     }
 
+    public const UNIT = 'un';
+
+    public const KG = 'kg';
+
     protected $fillable = [
         'name',
         'barcode',
+        'unit_type',
+        'scale_code',
         'ncm',
         'cest',
         'cfop',
@@ -66,6 +73,8 @@ class Product extends Model
         'cost' => 'decimal:2',
         'purchase_unit_size' => 'integer',
         'min_stock' => 'integer',
+        'quantity' => Quantity::class,
+        'scale_code' => 'integer',
     ];
 
     /**
@@ -105,17 +114,46 @@ class Product extends Model
         return $this->cost !== null && (float) $this->cost > 0;
     }
 
-    public function hasSufficientStock(int $quantity): bool
+    public function isWeighed(): bool
     {
-        return (int) $this->quantity >= $quantity;
+        return $this->unit_type === self::KG;
+    }
+
+    public static function unitOptions(): array
+    {
+        return [self::UNIT => 'Unidade (UN)', self::KG => 'Quilo (KG) — vendido por peso'];
+    }
+
+    /** "3" para unidade, "0,532 kg" para peso. */
+    public function formatQuantity(float|int|null $quantity = null): string
+    {
+        return self::quantityLabel($quantity ?? $this->quantity, $this->unit_type);
+    }
+
+    public static function quantityLabel(float|int|null $quantity, ?string $unitType): string
+    {
+        $quantity = (float) $quantity;
+
+        if ($unitType === self::KG) {
+            return number_format($quantity, 3, ',', '.').' kg';
+        }
+
+        return fmod($quantity, 1.0) === 0.0 ? (string) (int) $quantity : number_format($quantity, 3, ',', '.');
+    }
+
+    public function hasSufficientStock(float|int $quantity): bool
+    {
+        return round((float) $this->quantity, 3) >= round((float) $quantity, 3);
     }
 
     /**
      * Decrements stock atomically and never lets it go below zero, even
      * under a race between two simultaneous sales of the same product.
      */
-    public static function decrementStockSafely(int $productId, int $quantity): void
+    public static function decrementStockSafely(int $productId, float|int $quantity): void
     {
+        $quantity = round((float) $quantity, 3);
+
         // CASE WHEN instead of GREATEST() — the latter doesn't exist on
         // SQLite, which the test suite runs against.
         static::whereKey($productId)->update([
@@ -123,9 +161,9 @@ class Product extends Model
         ]);
     }
 
-    public static function restoreStock(int $productId, int $quantity): void
+    public static function restoreStock(int $productId, float|int $quantity): void
     {
-        static::whereKey($productId)->increment('quantity', $quantity);
+        static::whereKey($productId)->increment('quantity', round((float) $quantity, 3));
     }
 
     /**
@@ -164,7 +202,7 @@ class Product extends Model
         return null;
     }
 
-    public function getSurchargeFor(string $paymentMethod, float $itemTotal, int $quantity = 1): float
+    public function getSurchargeFor(string $paymentMethod, float $itemTotal, float|int $quantity = 1): float
     {
         $surcharges = $this->payment_surcharges ?? [];
         $config = $surcharges[$paymentMethod] ?? null;
