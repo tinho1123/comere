@@ -6,6 +6,7 @@ use App\Models\CompanyFiscalSetting;
 use App\Models\Order;
 use App\Models\Product;
 use App\Rules\Barcode;
+use App\Support\Money;
 use Carbon\CarbonInterface;
 use NFePHP\NFe\Make;
 use stdClass;
@@ -154,7 +155,7 @@ class NfceXmlBuilder
             $unit = $product?->isWeighed() ? 'KG' : 'UN';
             $quantity = round((float) $item->quantity, 3);
             $unitPrice = (float) $item->unit_price;
-            $unitPriceText = abs(round($quantity * $unitPrice, 2) - $lineTotal) < 0.005
+            $unitPriceText = abs(Money::lineTotal($unitPrice, $quantity) - $lineTotal) < 0.005
                 ? number_format($unitPrice, 2, '.', '')
                 : rtrim(rtrim(number_format($lineTotal / $quantity, 10, '.', ''), '0'), '.');
             $quantityText = $unit === 'KG' ? number_format($quantity, 3, '.', '') : (string) (int) round($quantity);

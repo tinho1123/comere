@@ -16,6 +16,7 @@ use App\Services\Fiscal\NfceService;
 use App\Services\Retail\CashRegisterService;
 use App\Services\Retail\PosSaleService;
 use App\Services\Retail\ProductCsvImporter;
+use App\Support\Money;
 use App\Support\ScaleLabel;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
@@ -408,7 +409,7 @@ class PosController extends Controller
 
         if ($scale->valueType === ScaleLabel::VALUE_WEIGHT) {
             $quantity = $label['value'];
-            $total = round($price * $quantity, 2);
+            $total = Money::lineTotal($price, $quantity);
         } else {
             if ($price <= 0) {
                 throw ValidationException::withMessages(['q' => "\"{$product->name}\" está sem preço de venda."]);

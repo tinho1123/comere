@@ -218,9 +218,9 @@
                 // Etiqueta com preço: o total é o da etiqueta (menos no fiado com preço próprio).
                 lineTotal(l) {
                     if (l.fixedTotal != null && !(this.isFavored && l.favored_price)) return l.fixedTotal;
-                    return this.round2(this.unit(l) * l.quantity);
+                    // Centavos × miligramas em inteiros, meio para cima — igual ao servidor (App\Support\Money).
+                    return Math.round(Math.round(this.unit(l) * 100) * Math.round(l.quantity * 1000) / 1000) / 100;
                 },
-                // Arredonda como o PHP (0,35 × 34,90 = 12,215 → 12,22), para o total bater com o servidor.
                 round2(v) { return Math.round(Number((v * 100).toPrecision(15))) / 100; },
                 isKg(l) { return l && l.unit_type === 'kg'; },
                 qtyText(l) { return this.isKg(l) ? l.quantity.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' kg' : String(l.quantity); },

@@ -12,6 +12,7 @@ use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Fiscal\NfceService;
+use App\Support\Money;
 use App\Support\ScaleLabel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -354,13 +355,13 @@ class PosSaleService
         if ($label === null) {
             $quantity = (float) $item['quantity'];
 
-            return ['product' => $product, 'quantity' => $quantity, 'unit_price' => $unitPrice, 'total' => round($unitPrice * $quantity, 2)];
+            return ['product' => $product, 'quantity' => $quantity, 'unit_price' => $unitPrice, 'total' => Money::lineTotal($unitPrice, $quantity)];
         }
 
         if ($scale?->valueType === ScaleLabel::VALUE_WEIGHT) {
             $quantity = (float) $label['value'];
 
-            return ['product' => $product, 'quantity' => $quantity, 'unit_price' => $unitPrice, 'total' => round($unitPrice * $quantity, 2)];
+            return ['product' => $product, 'quantity' => $quantity, 'unit_price' => $unitPrice, 'total' => Money::lineTotal($unitPrice, $quantity)];
         }
 
         // Etiqueta com o preço: o peso é deduzido do preço do quilo.
@@ -376,7 +377,7 @@ class PosSaleService
             'product' => $product,
             'quantity' => $quantity,
             'unit_price' => $unitPrice,
-            'total' => $favoredPrice !== null ? round($favoredPrice * $quantity, 2) : round((float) $label['value'], 2),
+            'total' => $favoredPrice !== null ? Money::lineTotal($favoredPrice, $quantity) : round((float) $label['value'], 2),
         ];
     }
 
