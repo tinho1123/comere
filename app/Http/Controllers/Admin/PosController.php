@@ -509,6 +509,26 @@ class PosController extends Controller
             'closed_at' => $register->closed_at?->toIso8601String(),
             'counted_cash_amount' => $register->counted_cash_amount !== null ? (float) $register->counted_cash_amount : null,
             'difference_amount' => $register->difference_amount !== null ? (float) $register->difference_amount : null,
+            'report_url' => route('admin.pos.register.report', ['company' => $register->company->uuid, 'session' => $register->uuid]),
+        ]);
+    }
+
+    /**
+     * Relatório do caixa para imprimir (80 mm): fechamento ou, com o caixa
+     * aberto, a leitura parcial.
+     */
+    public function registerReport(Company $company, CashRegisterSession $session): View
+    {
+        $this->authorizeRetail($company);
+        abort_unless($session->company_id === $company->id, 404);
+
+        $session->load('user:id,name', 'movements.user:id,name');
+
+        return view('retail.register-report', [
+            'company' => $company,
+            'session' => $session,
+            'summary' => $this->formatRegister($session),
+            'labels' => Order::paymentOptions(),
         ]);
     }
 }
