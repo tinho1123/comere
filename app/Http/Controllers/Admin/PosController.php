@@ -10,6 +10,7 @@ use App\Models\Company;
 use App\Models\FavoredTransaction;
 use App\Models\FiscalDocument;
 use App\Models\Order;
+use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Rules\Barcode;
 use App\Services\Fiscal\NfceService;
@@ -18,13 +19,16 @@ use App\Services\Retail\PosSaleService;
 use App\Services\Retail\ProductCsvImporter;
 use App\Services\Stock\StockBatchService;
 use App\Support\Money;
+use App\Support\PixBrCode;
 use App\Support\ScaleLabel;
+use chillerlan\QRCode\Common\EccLevel;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -52,6 +56,8 @@ class PosController extends Controller
                 'register' => $register ? $this->formatRegister($register) : null,
                 'settings' => $company->retailSettings()->toArray(),
                 'fiscal' => $this->fiscalState($company),
+                'pix' => $company->retailSettings()->pixEnabled(),
+                'card_brands' => OrderPayment::brandOptions(),
                 // Ordem pensada para o balcão: as formas mais usadas primeiro.
                 'payment_methods' => collect([Order::PAYMENT_CASH, Order::PAYMENT_PIX, Order::PAYMENT_DEBIT, Order::PAYMENT_CREDIT, PosSaleService::PAYMENT_FAVORED])
                     ->reject(fn ($key) => $key === PosSaleService::PAYMENT_FAVORED && ! $company->retailSettings()->bool('allow_favored'))
@@ -158,6 +164,10 @@ class PosController extends Controller
             'payments' => ['required_without:payment_method', 'array', 'min:1', 'max:6'],
             'payments.*.method' => ['required', 'string'],
             'payments.*.amount' => ['nullable', 'numeric', 'min:0.01', 'max:1000000'],
+            'payments.*.card_brand' => ['nullable', 'string', 'in:'.implode(',', array_keys(OrderPayment::CARD_BRANDS))],
+            'payments.*.nsu' => ['nullable', 'string', 'max:40'],
+            'payments.*.authorization_code' => ['nullable', 'string', 'max:40'],
+            'payments.*.pix_txid' => ['nullable', 'string', 'max:25', 'regex:/^[A-Za-z0-9]+$/'],
             'payment_method' => ['nullable', 'string'],
             'discount_amount' => ['nullable', 'numeric', 'min:0'],
             'received_amount' => ['nullable', 'numeric', 'min:0'],
@@ -267,6 +277,46 @@ class PosController extends Controller
                 'register' => $register ? $this->formatRegister($register) : null,
             ],
         ]);
+    }
+
+    /**
+     * QR do Pix (copia e cola com valor) para o cliente pagar no caixa.
+     */
+    public function pix(Request $request, Company $company): JsonResponse
+    {
+        $this->authorizeRetail($company);
+
+        $data = $request->validate(['amount' => ['required', 'numeric', 'min:0.01', 'max:1000000']]);
+        $settings = $company->retailSettings();
+
+        if (! $settings->pixEnabled()) {
+            throw ValidationException::withMessages(['amount' => 'Pix não configurado. Cadastre a chave em Configurações → Módulo Varejo.']);
+        }
+
+        // Identificador para achar o Pix no extrato: PDV + data/hora + aleatório (até 25 caracteres).
+        $txid = 'PDV'.now()->format('ymdHis').strtoupper(Str::random(6));
+        $payload = PixBrCode::payload(
+            $settings->pixKey()['key'],
+            (string) $settings->get('pix_merchant_name'),
+            (string) $settings->get('pix_merchant_city'),
+            (float) $data['amount'],
+            $txid,
+        );
+
+        $svg = (new QRCode(new QROptions([
+            'outputType' => 'svg',
+            'outputBase64' => false,
+            'addQuietzone' => true,
+            'eccLevel' => EccLevel::M,
+        ])))->render($payload);
+
+        return response()->json(['success' => true, 'data' => [
+            'payload' => $payload,
+            'txid' => $txid,
+            'amount' => round((float) $data['amount'], 2),
+            'svg' => $svg,
+            'receiver' => $settings->get('pix_merchant_name'),
+        ]]);
     }
 
     /**

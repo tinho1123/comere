@@ -186,7 +186,7 @@ class PosSaleService
                     'order_id' => $order->id,
                     'method' => $method,
                     'amount' => $amount,
-                ]);
+                ] + $this->paymentDetails($tenders, $method));
             }
 
             return $order->load('items', 'payments');
@@ -436,7 +436,15 @@ class PosSaleService
                 throw ValidationException::withMessages(['payments' => 'Valor de pagamento inválido.']);
             }
 
-            $tenders[] = ['method' => $method, 'amount' => $amount];
+            $isCard = in_array($method, [Order::PAYMENT_CREDIT, Order::PAYMENT_DEBIT], true);
+            $tenders[] = [
+                'method' => $method,
+                'amount' => $amount,
+                'card_brand' => $isCard ? ($tender['card_brand'] ?? null) : null,
+                'nsu' => $isCard ? self::cleanCode($tender['nsu'] ?? null) : null,
+                'authorization_code' => $isCard ? self::cleanCode($tender['authorization_code'] ?? null) : null,
+                'pix_txid' => $method === Order::PAYMENT_PIX ? self::cleanCode($tender['pix_txid'] ?? null) : null,
+            ];
         }
 
         if ($tenders === []) {
@@ -448,6 +456,33 @@ class PosSaleService
         }
 
         return $tenders;
+    }
+
+    /**
+     * Dados de conciliação da forma de pagamento. Duas passadas de cartão
+     * na mesma venda ficam juntas: "123, 456".
+     */
+    private function paymentDetails(array $tenders, string $method): array
+    {
+        $same = array_filter($tenders, fn ($t) => $t['method'] === $method);
+        $join = fn (string $field) => ($values = array_values(array_unique(array_filter(array_column($same, $field))))) ? mb_substr(implode(', ', $values), 0, 120) : null;
+        $brands = array_values(array_unique(array_filter(array_column($same, 'card_brand'))));
+
+        return [
+            'card_brand' => count($brands) === 1 ? $brands[0] : ($brands ? 'outra' : null),
+            'nsu' => $join('nsu'),
+            'authorization_code' => $join('authorization_code'),
+            'pix_txid' => $join('pix_txid') ? mb_substr($join('pix_txid'), 0, 35) : null,
+        ];
+    }
+
+    private static function cleanCode(mixed $value): ?string
+    {
+        $value = trim((string) $value);
+
+        $value = mb_substr((string) preg_replace('/[^A-Za-z0-9\-]/', '', $value), 0, 40);
+
+        return $value === '' ? null : $value;
     }
 
     /**

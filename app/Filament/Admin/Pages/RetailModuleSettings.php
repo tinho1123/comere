@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Support\PixBrCode;
 use App\Support\RetailSettings;
 use App\Support\ScaleLabel;
 use BackedEnum;
@@ -139,6 +140,39 @@ class RetailModuleSettings extends Page implements HasForms
                             ->columnSpanFull(),
                     ])->columns(3),
 
+                Section::make('Pix e cartão')
+                    ->description('Pix: o PDV mostra o QR com o valor exato da venda (copia e cola). Funciona com qualquer banco e sem taxa; o caixa confirma ao ver o Pix no app do banco. Cartão: a maquininha continua separada; o PDV pode guardar bandeira e NSU para conferir com o extrato.')
+                    ->visible($enabled)
+                    ->schema([
+                        TextInput::make('pix_key')
+                            ->label('Chave Pix da loja')
+                            ->placeholder('CNPJ, e-mail, celular com (DDD) ou chave aleatória')
+                            ->helperText(fn (Get $get) => ($key = PixBrCode::normalizeKey($get('pix_key')))
+                                ? 'Chave reconhecida: '.self::pixKeyLabel($key['type']).' · '.$key['key']
+                                : 'Use a mesma chave cadastrada no banco. Celular: (22) 99999-9999.')
+                            ->rule(fn () => function (string $attribute, $value, \Closure $fail) {
+                                if (filled($value) && ! PixBrCode::normalizeKey($value)) {
+                                    $fail('Chave Pix inválida. Confira o CNPJ/CPF, o e-mail ou o celular (com DDD).');
+                                }
+                            })
+                            ->live(onBlur: true)
+                            ->columnSpan(2),
+                        TextInput::make('pix_merchant_name')
+                            ->label('Nome do recebedor')
+                            ->helperText('Como aparece no Pix (até 25 letras).')
+                            ->maxLength(25)
+                            ->required(fn (Get $get) => filled($get('pix_key'))),
+                        TextInput::make('pix_merchant_city')
+                            ->label('Cidade')
+                            ->maxLength(15)
+                            ->placeholder('Cabo Frio')
+                            ->required(fn (Get $get) => filled($get('pix_key'))),
+                        Toggle::make('card_ask_details')
+                            ->label('Pedir bandeira e NSU do comprovante do cartão')
+                            ->helperText('Dois toques a mais no caixa (dá para pular), mas permite conferir as vendas com o extrato da maquininha.')
+                            ->columnSpanFull(),
+                    ])->columns(4),
+
                 Section::make('Validade')
                     ->description('Vale para os produtos marcados com "Controla validade" no cadastro.')
                     ->visible($enabled)
@@ -166,6 +200,17 @@ class RetailModuleSettings extends Page implements HasForms
                     ]),
             ])
             ->statePath('data');
+    }
+
+    private static function pixKeyLabel(string $type): string
+    {
+        return match ($type) {
+            PixBrCode::TYPE_CPF => 'CPF',
+            PixBrCode::TYPE_CNPJ => 'CNPJ',
+            PixBrCode::TYPE_PHONE => 'celular',
+            PixBrCode::TYPE_EMAIL => 'e-mail',
+            default => 'chave aleatória',
+        };
     }
 
     private static function scaleExample(Get $get): HtmlString
@@ -200,6 +245,7 @@ class RetailModuleSettings extends Page implements HasForms
 
         $settings['scale_code_length'] = (int) ($settings['scale_code_length'] ?? 4);
         $settings['scale_prefix'] = (string) ($settings['scale_prefix'] ?? '2');
+        $settings['pix_key'] = PixBrCode::normalizeKey($settings['pix_key'] ?? null)['key'] ?? null;
 
         foreach (['max_discount_percent', 'favored_due_days', 'expiry_alert_days'] as $numeric) {
             $settings[$numeric] = (float) ($settings[$numeric] ?? RetailSettings::DEFAULTS[$numeric]);

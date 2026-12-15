@@ -4,6 +4,7 @@ namespace App\Services\Fiscal;
 
 use App\Models\CompanyFiscalSetting;
 use App\Models\Order;
+use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Rules\Barcode;
 use App\Support\Money;
@@ -215,6 +216,15 @@ class NfceXmlBuilder
             $std->vPag = number_format($amount, 2, '.', '');
             if (in_array($tPag, ['03', '04', '17'], true)) {
                 $std->tpIntegra = 2; // maquininha/Pix não integrados ao sistema
+            }
+            // Cartão: bandeira e autorização, quando o caixa informou (opcionais com tpIntegra 2).
+            if (in_array($tPag, ['03', '04'], true)) {
+                if ($band = OrderPayment::CARD_BRANDS[$payment['card_brand'] ?? '']['tband'] ?? null) {
+                    $std->tBand = $band;
+                }
+                if (! empty($payment['authorization_code']) && ! str_contains($payment['authorization_code'], ',')) {
+                    $std->cAut = mb_substr($payment['authorization_code'], 0, 20);
+                }
             }
             if ($tPag === '99') {
                 $std->xPag = 'Outros';

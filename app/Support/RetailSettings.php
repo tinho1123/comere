@@ -42,6 +42,12 @@ class RetailSettings
         'scale_value_type' => 'price',
         // Validade: avisar lotes que vencem em até N dias.
         'expiry_alert_days' => 7,
+        // Pix com QR na tela do PDV (copia e cola com o valor da venda).
+        'pix_key' => null,
+        'pix_merchant_name' => null,
+        'pix_merchant_city' => null,
+        // Cartão: pedir bandeira e NSU do comprovante da maquininha (conciliação).
+        'card_ask_details' => false,
     ];
 
     private array $values;
@@ -86,6 +92,17 @@ class RetailSettings
             (int) $this->get('scale_code_length'),
             (string) $this->get('scale_value_type'),
         );
+    }
+
+    /** Chave Pix normalizada, se a loja configurou uma válida. */
+    public function pixKey(): ?array
+    {
+        return PixBrCode::normalizeKey($this->get('pix_key'));
+    }
+
+    public function pixEnabled(): bool
+    {
+        return $this->pixKey() !== null && filled($this->get('pix_merchant_name')) && filled($this->get('pix_merchant_city'));
     }
 
     public function toArray(): array

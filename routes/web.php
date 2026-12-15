@@ -133,6 +133,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/vendas', [PosController::class, 'sell'])->name('sell')->middleware('throttle:120,1');
         Route::get('/cupom/{order:uuid}', [PosController::class, 'receipt'])->name('receipt');
         Route::get('/nfce/{document:uuid}', [PosController::class, 'danfce'])->name('danfce')->withoutScopedBindings();
+        Route::get('/pix', [PosController::class, 'pix'])->name('pix');
     });
     Route::get('/admin/select-company', [SelectCompanyController::class, 'show'])->name('admin.select-company');
     Route::post('/admin/select-company', [SelectCompanyController::class, 'store'])->name('admin.select-company.store');
