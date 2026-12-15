@@ -493,7 +493,7 @@ class NfceService
     private function paymentsOf(Order $order): array
     {
         $payments = $order->payments()->get()
-            ->map(fn ($p) => ['method' => $p->method, 'amount' => (float) $p->amount])
+            ->map(fn ($p) => ['method' => $p->method, 'amount' => (float) $p->amount, 'card_brand' => $p->card_brand, 'authorization_code' => $p->authorization_code])
             ->values()->all();
 
         return $payments ?: [['method' => $order->payment_method ?? 'cash', 'amount' => (float) $order->total_amount]];

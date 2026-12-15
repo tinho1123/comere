@@ -14,6 +14,7 @@
             'movement' => route('admin.pos.register.movement', $tenant->uuid),
             'cancel' => route('admin.pos.cancel', $tenant->uuid),
             'sell' => route('admin.pos.sell', $tenant->uuid),
+            'pix' => route('admin.pos.pix', $tenant->uuid),
         ],
     ];
 @endphp
@@ -118,6 +119,9 @@
         .pos-results .meta { font-size: 12px; color: var(--muted); }
 
         .pos-overlay { position: fixed; inset: 0; z-index: 1100; background: rgba(5,5,8,.82); display: grid; place-items: center; padding: 20px; }
+        .pos-pix-qr { width: 300px; height: 300px; margin: 10px auto; background: #fff; border-radius: 12px; padding: 6px; }
+        .pos-pix-qr svg { width: 100%; height: 100%; display: block; }
+        .pos-pix-id { margin: 2px 0 10px; font-family: ui-monospace, monospace; font-size: 12px; opacity: .7; }
         .pos-card { width: 100%; max-width: 520px; background: var(--modal); border: 1px solid var(--line3); border-radius: 18px; padding: 26px; text-align: center; }
         .pos-card h2 { margin: 0; font-size: 20px; }
         .pos-card .huge { font-size: 64px; font-weight: 800; color: var(--green2); font-variant-numeric: tabular-nums; margin: 8px 0; }
@@ -169,6 +173,10 @@
                 cancelNumber: null,
                 _qty: null,
                 _weighProduct: null,
+                pixEnabled: false,
+                cardBrands: {},
+                pendingPay: null,
+                pixQr: null,
 
                 async init() {
                     setInterval(() => this.now = new Date(), 15000);
@@ -223,6 +231,7 @@
                 },
                 round2(v) { return Math.round(Number((v * 100).toPrecision(15))) / 100; },
                 isKg(l) { return l && l.unit_type === 'kg'; },
+                get paying() { return ['cpf', 'pay', 'payAmount', 'cardBrand', 'cardNsu'].includes(this.mode); },
                 qtyText(l) { return this.isKg(l) ? l.quantity.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' kg' : String(l.quantity); },
                 get itemsCount() { return this.activeLines.reduce((s, l) => s + (this.isKg(l) ? 1 : l.quantity), 0); },
                 get subtotal() { return this.round2(this.activeLines.reduce((s, l) => s + this.lineTotal(l), 0)); },
@@ -233,7 +242,7 @@
                 get needsRegister() { return !this.register && this.settings.require_open_register; },
                 get status() {
                     if (this.needsRegister) return ['CAIXA FECHADO', 'closed'];
-                    if (['cpf', 'pay', 'payAmount'].includes(this.mode)) return ['PAGAMENTO', 'pay'];
+                    if (this.paying) return ['PAGAMENTO', 'pay'];
                     return this.activeLines.length ? ['VENDA EM ANDAMENTO', 'sale'] : ['CAIXA LIVRE', 'free'];
                 },
 
@@ -248,6 +257,8 @@
                         discount: 'Desconto na venda (valor ou %)',
                         client: 'Cliente do fiado (nome)',
                         cpf: 'CPF na nota?',
+                        cardBrand: 'Bandeira do cartão',
+                        cardNsu: 'NSU / DOC do comprovante',
                         weight: 'Peso (kg) de ' + (this._weighProduct ? this._weighProduct.name : ''),
                         pay: 'Forma de pagamento (1 a ' + this.methods.length + ')',
                         payAmount: 'Valor em ' + this.methodLabel(this.payMethod),
@@ -270,6 +281,8 @@
                         discount: 'Ex.: 5 ou 5,50 ou 10%  ·  0 tira o desconto  ·  Esc volta',
                         client: '↑ ↓ escolhe um cadastrado  ·  Enter usa o nome digitado  ·  Esc volta',
                         weight: 'Ex.: 0,350 = 350 g  ·  Enter lança  ·  Esc volta (ou bipe a etiqueta da balança)',
+                        cardBrand: Object.values(this.cardBrands).map((b, i) => (i + 1) + ' ' + b).join('  ·  ') + '  ·  Enter pula',
+                        cardNsu: 'Digite o NSU (ou DOC) do comprovante da maquininha  ·  Enter pula  ·  Esc volta',
                         cpf: 'Digite o CPF e Enter  ·  Enter vazio = sem CPF  ·  Esc volta aos itens',
                         pay: 'Tecle o número da forma  ·  Backspace tira o último pagamento  ·  Esc volta aos itens',
                         payAmount: 'Enter sem valor = ' + this.money(Math.max(this.remaining, 0)) + '  ·  Esc volta',
@@ -300,6 +313,7 @@
                     try {
                         const { data } = await this.request(this.config.urls.state);
                         this.register = data.register; this.settings = data.settings; this.methods = data.payment_methods;
+                        this.pixEnabled = !!data.pix; this.cardBrands = data.card_brands || {};
                         this.fiscal = data.fiscal || this.fiscal;
                         if (this.fiscal.pending) this.say(this.fiscal.pending + ' NFC-e pendente(s) de transmissão. Veja em Notas Fiscais.', 'err');
                         if (this.needsRegister) { this.go('open'); this.say('Caixa fechado. Informe o troco inicial para começar.', 'info'); }
@@ -317,6 +331,10 @@
                         if (this.overlay === 'help') { if (['Escape', 'F1', 'Enter'].includes(k)) this.overlay = null; }
                         else if (this.overlay === 'done') { if (k === 'F7') { this.reprint(); return; } this.overlay = null; if (/^\d$/.test(k)) this.input = k; }
                         else if (this.overlay === 'closed') { this.overlay = null; this.go('open'); }
+                        else if (this.overlay === 'pix') {
+                            if (k === 'Enter') { const txid = this.pixQr.txid; this.overlay = null; this.pixQr = null; this.commitPayment({ pix_txid: txid }); }
+                            else if (k === 'Escape') { this.overlay = null; this.pixQr = null; this.pendingPay = null; this.go('pay'); this.say('Pix cancelado. Falta ' + this.money(this.remaining) + '. Tecle a forma.', 'info'); }
+                        }
                         this.focus();
                         return;
                     }
@@ -378,6 +396,7 @@
                     if (k === 'Escape') {
                         e.preventDefault();
                         if (this.mode === 'payAmount') { this.payMethod = null; this.go('pay'); return; }
+                        if (this.mode === 'cardBrand' || this.mode === 'cardNsu') { this.pendingPay = null; this.go('pay'); this.say('Cartão cancelado. Tecle a forma.', 'info'); return; }
                         if (this.mode === 'cpf') { this.cpf = null; this.go('sale'); this.say('Continue lançando itens.', 'info'); return; }
                         if (this.mode === 'client' && this._returnTo === 'pay') { this._returnTo = null; this.go('pay'); return; }
                         if (this.mode !== 'sale') { this._qty = null; this.go('sale'); return; }
@@ -424,6 +443,19 @@
                         case 'client': return this.pickClient(raw);
                         case 'payAmount': return this.addPayment(raw);
                         case 'cpf': return this.setCpf(raw);
+                        case 'cardBrand': {
+                            const keys = Object.keys(this.cardBrands);
+                            if (raw !== '') {
+                                const i = parseInt(raw, 10) - 1;
+                                if (!(i >= 0 && i < keys.length)) { this.say('Tecle o número da bandeira (1 a ' + keys.length + ') ou Enter para pular.', 'err'); this.input = ''; return; }
+                                this.pendingPay.card_brand = keys[i];
+                            }
+                            this.go('cardNsu'); return;
+                        }
+                        case 'cardNsu': {
+                            const nsu = raw.replace(/[^A-Za-z0-9-]/g, '').slice(0, 40);
+                            return this.commitPayment(nsu ? { nsu } : {});
+                        }
                         case 'weight': {
                             if (/^\d{13}$/.test(raw)) { this._weighProduct = null; this.go('sale'); return this.scan(raw); }
                             const kg = this.num(raw);
@@ -577,10 +609,30 @@
                     const amount = raw === '' ? rest : this.num(raw);
                     if (amount === null || amount <= 0) { this.say('Valor inválido.', 'err'); this.input = ''; return; }
                     if (this.payMethod !== 'cash' && amount > rest + 0.001) { this.say('Só dinheiro pode passar do total (troco).', 'err'); this.input = ''; return; }
-                    this.payments.push({ method: this.payMethod, amount });
-                    this.payMethod = null;
+                    this.pendingPay = { method: this.payMethod, amount };
+                    this.payMethod = null; this.input = '';
+                    if (this.pendingPay.method === 'pix' && this.pixEnabled) { this.go('pay'); return this.showPix(); }
+                    if (['credit', 'debit'].includes(this.pendingPay.method) && this.settings.card_ask_details) { this.go('cardBrand'); this.say('Passe o cartão na maquininha. Depois informe a bandeira e o NSU do comprovante.', 'info'); return; }
+                    this.commitPayment({});
+                },
+                commitPayment(extra) {
+                    const p = Object.assign({}, this.pendingPay, extra);
+                    this.pendingPay = null;
+                    if (!p.method) return;
+                    this.payments.push(p);
                     if (this.remaining <= 0.001) return this.finish();
                     this.go('pay'); this.say('Falta ' + this.money(this.remaining) + '. Tecle a próxima forma.', 'info');
+                },
+                async showPix() {
+                    this.busy = true; this.say('Gerando o QR do Pix…', 'info');
+                    try {
+                        const { data } = await this.request(this.config.urls.pix + '?amount=' + this.pendingPay.amount.toFixed(2));
+                        this.pixQr = data; this.overlay = 'pix';
+                        this.say('Mostre o QR ao cliente. Enter quando o Pix aparecer no banco.', 'info');
+                    } catch (err) {
+                        this.pendingPay = null; this.go('pay');
+                        this.say((err.message || 'Não foi possível gerar o Pix.') + ' Tecle a forma de novo.', 'err');
+                    } finally { this.busy = false; }
                 },
 
                 async finish() {
@@ -734,7 +786,7 @@
                 </div>
 
                 <div class="pos-side">
-                    <template x-if="mode === 'pay' || mode === 'payAmount'">
+                    <template x-if="paying && mode !== 'cpf'">
                         <div style="display:flex;flex-direction:column;gap:12px">
                             <div>
                                 <p class="pos-h">Formas de pagamento</p>
@@ -777,7 +829,7 @@
                         </div>
                     </template>
 
-                    <template x-if="!['pay', 'payAmount', 'close'].includes(mode) && !(mode === 'price' && priceInfo)">
+                    <template x-if="!paying && mode !== 'close' && !(mode === 'price' && priceInfo)">
                         <div>
                             <p class="pos-h">Teclas</p>
                             <div class="pos-keys">
@@ -798,7 +850,7 @@
             </aside>
         </div>
 
-        <footer class="pos-cmd" :class="{ pay: mode === 'pay' || mode === 'payAmount', warn: ['confirmCancel', 'cancelItem', 'cancelSale', 'cancelSaleReason'].includes(mode) }">
+        <footer class="pos-cmd" :class="{ pay: paying, warn: ['confirmCancel', 'cancelItem', 'cancelSale', 'cancelSaleReason'].includes(mode) }">
             <div class="pos-results" x-show="results.length && (mode === 'search' || mode === 'client')">
                 <template x-for="(r, i) in results" :key="r.uuid">
                     <div :class="{ on: i === active }">
@@ -833,6 +885,17 @@
                     <p :style="lastSale.fiscal.status === 'authorized' ? 'color:var(--green);font-weight:700' : 'color:var(--amber);font-weight:700'" x-text="lastSale.fiscal.message"></p>
                 </template>
                 <p>Qualquer tecla para a próxima venda  ·  F7 reimprime o cupom</p>
+            </div>
+        </div>
+
+        <div class="pos-overlay" x-show="overlay === 'pix'">
+            <div class="pos-card pos-pix" x-show="pixQr">
+                <p style="margin:0;letter-spacing:.12em;font-weight:700">PAGAR COM PIX</p>
+                <div class="huge" x-text="pixQr ? money(pixQr.amount) : ''"></div>
+                <div class="pos-pix-qr" x-html="pixQr ? pixQr.svg : ''"></div>
+                <p style="margin:4px 0 0" x-text="pixQr ? 'Recebedor: ' + pixQr.receiver : ''"></p>
+                <p class="pos-pix-id" x-text="pixQr ? 'Identificador: ' + pixQr.txid : ''"></p>
+                <p><b>Enter</b> = Pix recebido (confira no app do banco)  ·  <b>Esc</b> = cancelar</p>
             </div>
         </div>
 
