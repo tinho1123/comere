@@ -21,17 +21,18 @@ class TrustProxies extends Middleware
     /**
      * The headers that should be used to detect proxies.
      *
-     * Deliberately excludes X-Forwarded-For: we don't control the CDN's
-     * forwarding IP, so trusting that header would let a client spoof
-     * $request->ip() (e.g. REMOTE_ADDR) and bypass IP-based throttling on
-     * /login and other rate-limited routes. Hostinger's CDN already sets
-     * REMOTE_ADDR to the real visitor IP, so client IP detection doesn't
-     * need the header anyway — only scheme/host/port detection does.
+     * Só o X-Forwarded-Proto: é o que o Laravel precisa para saber que o
+     * visitante chegou por HTTPS atrás da CDN da Hostinger (cookies seguros
+     * de sessão e de "lembrar de mim", URLs https).
+     *
+     * Ficam de fora, de propósito, porque confiamos em qualquer proxy ('*'):
+     * - X-Forwarded-For: deixaria o cliente forjar $request->ip() e burlar o
+     *   limite de tentativas do login. A CDN já entrega o IP real em REMOTE_ADDR.
+     * - X-Forwarded-Host / X-Forwarded-Port: deixariam o cliente trocar o
+     *   domínio/porta dos links que o sistema gera (e envenenar páginas que a
+     *   CDN guarda em cache). O Host original já chega intacto pela CDN.
      *
      * @var int
      */
-    protected $headers =
-        Request::HEADER_X_FORWARDED_HOST |
-        Request::HEADER_X_FORWARDED_PORT |
-        Request::HEADER_X_FORWARDED_PROTO;
+    protected $headers = Request::HEADER_X_FORWARDED_PROTO;
 }
