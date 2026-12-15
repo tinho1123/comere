@@ -198,7 +198,7 @@ class PurchaseInvoiceService
                     ? $this->createProduct($invoice, $item, $categoryId)
                     : Product::where('company_id', $invoice->company_id)->lockForUpdate()->findOrFail($item->product_id);
 
-                $currentQty = max(0, (int) $product->quantity);
+                $currentQty = max(0.0, (float) $product->quantity);
                 $currentCost = $product->cost !== null ? (float) $product->cost : null;
 
                 $newCost = ($costMethod === PurchaseInvoice::COST_AVERAGE && $currentCost !== null && $currentQty > 0)
@@ -258,7 +258,7 @@ class PurchaseInvoiceService
                 $errors[] = "{$label}: unidades por embalagem deve ser 1 ou mais.";
             }
 
-            if ($item->stockUnits() < 1) {
+            if ($item->stockUnits() <= 0) {
                 $errors[] = "{$label}: a quantidade que entra no estoque ficou zero.";
             }
 
@@ -307,6 +307,8 @@ class PurchaseInvoiceService
             'discounts' => 0,
             'total_amount' => (float) $item->sale_price,
             'quantity' => 0,
+            // Nota em KG (frios, carnes, hortifruti): produto vendido por peso.
+            'unit_type' => strtoupper(trim((string) $item->unit)) === 'KG' ? Product::KG : Product::UNIT,
             'category_id' => $categoryId,
             'active' => true,
         ]);

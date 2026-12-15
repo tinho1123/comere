@@ -52,7 +52,7 @@
             @foreach ($order->items as $item)
                 <tr><td colspan="2">{{ $item->product_name }}</td></tr>
                 <tr>
-                    <td class="muted">{{ $item->quantity }} x {{ $brl($item->unit_price) }}</td>
+                    <td class="muted">{{ \App\Models\Product::quantityLabel($item->quantity, $item->product?->unit_type) }} x {{ $brl($item->unit_price) }}{{ $item->product?->isWeighed() ? '/kg' : '' }}</td>
                     <td class="r">{{ $brl($item->total_amount) }}</td>
                 </tr>
             @endforeach

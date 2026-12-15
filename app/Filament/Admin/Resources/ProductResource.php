@@ -63,6 +63,30 @@ class ProductResource extends Resource
                     )
                     ->validationMessages(['unique' => 'Já existe um produto com este código de barras.'])
                     ->extraInputAttributes(['autocomplete' => 'off', 'inputmode' => 'numeric']),
+                Schemas\Components\Grid::make(2)
+                    ->schema([
+                        Forms\Components\Select::make('unit_type')
+                            ->label('Vendido por')
+                            ->options(Product::unitOptions())
+                            ->default(Product::UNIT)
+                            ->selectablePlaceholder(false)
+                            ->live()
+                            ->helperText('Quilo: o preço é do kg e a quantidade aceita 3 casas (ex.: 0,532).'),
+                        Forms\Components\TextInput::make('scale_code')
+                            ->label('Código na balança (PLU)')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(1)
+                            ->maxValue(999999)
+                            ->placeholder('Ex.: 12')
+                            ->helperText('O mesmo código cadastrado na balança. A etiqueta impressa por ela é lida no PDV.')
+                            ->unique(
+                                ignoreRecord: true,
+                                modifyRuleUsing: fn ($rule) => $rule->where('company_id', Filament::getTenant()?->id),
+                            )
+                            ->validationMessages(['unique' => 'Outro produto já usa este código de balança.'])
+                            ->visible(fn () => (bool) Filament::getTenant()?->retailSettings()->bool('scale_enabled')),
+                    ]),
                 Forms\Components\Textarea::make('description')
                     ->label('Descrição')
                     ->required()
@@ -145,8 +169,9 @@ class ProductResource extends Resource
                 Schemas\Components\Grid::make(3)
                     ->schema([
                         Forms\Components\TextInput::make('quantity')
-                            ->label('Quantidade')
+                            ->label(fn (Get $get) => $get('unit_type') === Product::KG ? 'Estoque (kg)' : 'Quantidade')
                             ->numeric()
+                            ->step(fn (Get $get) => $get('unit_type') === Product::KG ? 0.001 : 1)
                             ->required()
                             ->default(1)
                             ->live(onBlur: true)
@@ -337,7 +362,7 @@ class ProductResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('quantity')
                     ->label('Quantidade')
-                    ->numeric()
+                    ->formatStateUsing(fn ($state, Product $record) => $record->formatQuantity())
                     ->sortable(),
                 Tables\Columns\TextColumn::make('supplier.name')
                     ->label('Fornecedor')

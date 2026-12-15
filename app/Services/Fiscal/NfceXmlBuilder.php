@@ -148,14 +148,25 @@ class NfceXmlBuilder
             $std->NCM = $product?->ncm;
             $std->CEST = $product?->cest ?: null;
             $std->CFOP = $product?->cfop ?: $settings->default_cfop;
-            $std->uCom = 'UN';
-            $std->qCom = (int) $item->quantity;
-            $std->vUnCom = number_format((float) $item->unit_price, 2, '.', '');
+            // Produto por peso: KG com 3 casas. Na etiqueta com preço, o total
+            // é o da etiqueta; o valor unitário sai dele (até 10 casas) para
+            // quantidade × unitário bater com o total, como a SEFAZ confere.
+            $unit = $product?->isWeighed() ? 'KG' : 'UN';
+            $quantity = round((float) $item->quantity, 3);
+            $unitPrice = (float) $item->unit_price;
+            $unitPriceText = abs(round($quantity * $unitPrice, 2) - $lineTotal) < 0.005
+                ? number_format($unitPrice, 2, '.', '')
+                : rtrim(rtrim(number_format($lineTotal / $quantity, 10, '.', ''), '0'), '.');
+            $quantityText = $unit === 'KG' ? number_format($quantity, 3, '.', '') : (string) (int) round($quantity);
+
+            $std->uCom = $unit;
+            $std->qCom = $quantityText;
+            $std->vUnCom = $unitPriceText;
             $std->vProd = number_format($lineTotal, 2, '.', '');
             $std->cEANTrib = $ean;
-            $std->uTrib = 'UN';
-            $std->qTrib = (int) $item->quantity;
-            $std->vUnTrib = number_format((float) $item->unit_price, 2, '.', '');
+            $std->uTrib = $unit;
+            $std->qTrib = $quantityText;
+            $std->vUnTrib = $unitPriceText;
             $std->vDesc = $discount > 0 ? number_format($discount, 2, '.', '') : null;
             $std->vOutro = $surcharge > 0 ? number_format($surcharge, 2, '.', '') : null;
             $std->indTot = 1;

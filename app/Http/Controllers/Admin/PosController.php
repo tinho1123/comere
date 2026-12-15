@@ -16,6 +16,7 @@ use App\Services\Fiscal\NfceService;
 use App\Services\Retail\CashRegisterService;
 use App\Services\Retail\PosSaleService;
 use App\Services\Retail\ProductCsvImporter;
+use App\Support\ScaleLabel;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use Illuminate\Http\JsonResponse;
@@ -76,6 +77,11 @@ class PosController extends Controller
 
         if ($byBarcode && $byBarcode->active) {
             return response()->json(['success' => true, 'data' => [$this->formatProduct($byBarcode)], 'exact' => true]);
+        }
+
+        // Etiqueta da balança: o produto vem pelo código de balança e o peso/preço da própria etiqueta.
+        if ($scaleLine = $this->scaleLine($company, $term)) {
+            return response()->json(['success' => true, 'data' => [$scaleLine], 'exact' => true]);
         }
 
         $products = Product::where('company_id', $company->id)
@@ -144,8 +150,9 @@ class PosController extends Controller
 
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1', 'max:300'],
-            'items.*.product' => ['required', 'string'],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:9999'],
+            'items.*.product' => ['required_without:items.*.label', 'nullable', 'string'],
+            'items.*.quantity' => ['required_without:items.*.label', 'nullable', 'numeric', 'min:0.001', 'max:9999'],
+            'items.*.label' => ['nullable', 'string', 'regex:/^\d{13}$/'],
             'payments' => ['required_without:payment_method', 'array', 'min:1', 'max:6'],
             'payments.*.method' => ['required', 'string'],
             'payments.*.amount' => ['nullable', 'numeric', 'min:0.01', 'max:1000000'],
@@ -162,7 +169,7 @@ class PosController extends Controller
 
         if ($fiscalActive) {
             $products = Product::where('company_id', $company->id)
-                ->whereIn('uuid', collect($data['items'])->pluck('product')->unique())
+                ->whereIn('id', $this->sales->productIdsFor($company, $data['items']))
                 ->get(['id', 'name', 'ncm']);
 
             if ($missing = $this->nfce->productsMissingFiscalData($products)) {
@@ -268,7 +275,7 @@ class PosController extends Controller
         $this->authorizeRetail($company);
         abort_unless($document->company_id === $company->id, 404);
 
-        $order = $document->order?->load('items', 'payments');
+        $order = $document->order?->load('items.product', 'payments');
         abort_unless($order, 404);
 
         return view('retail.danfce', [
@@ -290,7 +297,7 @@ class PosController extends Controller
 
         return view('retail.receipt', [
             'company' => $company,
-            'order' => $order->load('items', 'client', 'payments'),
+            'order' => $order->load('items.product', 'client', 'payments'),
             'settings' => $company->retailSettings(),
             'paymentLabel' => Order::paymentOptions()[$order->payment_method] ?? $order->payment_method,
             'favoredClientName' => FavoredTransaction::where('company_id', $company->id)->where('order_id', $order->id)->value('client_name'),
@@ -378,15 +385,51 @@ class PosController extends Controller
         abort_unless($company->isRetail(), 403, 'O módulo Varejo não está ativo para esta loja.');
     }
 
+    /**
+     * Lê uma etiqueta de balança: devolve o produto com o peso e o total da
+     * etiqueta (o PDV mostra; o servidor recalcula tudo pela etiqueta na venda).
+     */
+    private function scaleLine(Company $company, string $term): ?array
+    {
+        $scale = $company->retailSettings()->scaleLabel();
+        $label = $scale?->parse($term);
+
+        if (! $label) {
+            return null;
+        }
+
+        $product = Product::where('company_id', $company->id)->where('scale_code', $label['code'])->where('active', true)->first();
+
+        if (! $product) {
+            throw ValidationException::withMessages(['q' => "Etiqueta da balança com código {$label['code']}, mas nenhum produto ativo tem esse código de balança."]);
+        }
+
+        $price = round($product->salePrice(), 2);
+
+        if ($scale->valueType === ScaleLabel::VALUE_WEIGHT) {
+            $quantity = $label['value'];
+            $total = round($price * $quantity, 2);
+        } else {
+            if ($price <= 0) {
+                throw ValidationException::withMessages(['q' => "\"{$product->name}\" está sem preço de venda."]);
+            }
+            $total = $label['value'];
+            $quantity = max(0.001, round($total / $price, 3));
+        }
+
+        return $this->formatProduct($product) + ['scale' => ['label' => $term, 'quantity' => $quantity, 'total' => $total]];
+    }
+
     private function formatProduct(Product $product): array
     {
         return [
             'uuid' => $product->uuid,
             'name' => $product->name,
+            'unit_type' => $product->unit_type ?: Product::UNIT,
             'barcode' => $product->barcode,
             'price' => $product->salePrice(),
             'favored_price' => $product->favored_price !== null && (float) $product->favored_price > 0 ? (float) $product->favored_price : null,
-            'stock' => (int) $product->quantity,
+            'stock' => round((float) $product->quantity, 3),
             'image_url' => $product->image ? asset('storage/'.$product->image) : null,
             'fiscal_ok' => (bool) preg_match('/^\d{8}$/', (string) $product->ncm),
             'barcode_is_gtin' => $product->barcode ? Barcode::looksLikeGtin($product->barcode) : false,

@@ -59,15 +59,19 @@ class Barcode implements ValidationRule
             return false;
         }
 
-        $digits = array_map('intval', str_split($code));
-        $check = array_pop($digits);
+        return self::checkDigitFor(substr($code, 0, -1)) === (int) substr($code, -1);
+    }
+
+    /** Dígito verificador GTIN para o código sem o dígito final. */
+    public static function checkDigitFor(string $body): int
+    {
         $sum = 0;
 
         // Da direita para a esquerda, pesos alternados 3 e 1.
-        foreach (array_reverse($digits) as $i => $digit) {
+        foreach (array_reverse(array_map('intval', str_split($body))) as $i => $digit) {
             $sum += $digit * ($i % 2 === 0 ? 3 : 1);
         }
 
-        return (10 - ($sum % 10)) % 10 === $check;
+        return (10 - ($sum % 10)) % 10;
     }
 }

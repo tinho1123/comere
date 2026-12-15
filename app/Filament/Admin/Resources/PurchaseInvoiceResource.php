@@ -173,10 +173,13 @@ class PurchaseInvoiceResource extends Resource
                             ->label('Entra no estoque')
                             ->hidden(fn (Get $get) => $get('action') === PurchaseInvoiceItem::ACTION_IGNORE)
                             ->content(function (Get $get, ?PurchaseInvoiceItem $record) {
-                                $units = (int) round((float) ($record?->quantity ?? 0) * max(1, (int) $get('units_per_package')));
+                                $units = round((float) ($record?->quantity ?? 0) * max(1, (int) $get('units_per_package')), 3);
                                 $cost = $units > 0 ? (float) $record->total_cost / $units : 0;
+                                $isKg = strtoupper((string) $record?->unit) === 'KG' && (int) $get('units_per_package') === 1;
 
-                                return new HtmlString("<b>{$units} un.</b> · custo ".self::money($cost).' cada');
+                                return $isKg
+                                    ? new HtmlString('<b>'.Product::quantityLabel($units, 'kg').'</b> · custo '.self::money($cost).' o kg')
+                                    : new HtmlString('<b>'.Product::quantityLabel($units, 'un').' un.</b> · custo '.self::money($cost).' cada');
                             }),
                     ]),
                 ])
