@@ -7,6 +7,7 @@ use App\Models\CompanyFiscalSetting;
 use App\Models\Product;
 use App\Models\ProductSubcategory;
 use App\Rules\Barcode;
+use App\Support\ProductPendency;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Facades\Filament;
@@ -18,6 +19,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
@@ -457,7 +459,10 @@ class ProductResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                //
+                Tables\Filters\SelectFilter::make('pendencia')
+                    ->label('Pendência de cadastro')
+                    ->options(ProductPendency::options())
+                    ->query(fn (Builder $query, array $data) => ProductPendency::apply($query, $data['value'] ?? null)),
             ])
             ->actions([
                 Actions\EditAction::make()
