@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Admin\Widgets\ExpiringBatchesWidget;
 use App\Filament\Admin\Widgets\FinancialSummaryWidget;
 use App\Filament\Admin\Widgets\PaymentMethodSummaryWidget;
 use App\Filament\Admin\Widgets\ProductMarginWidget;
@@ -23,6 +24,8 @@ class Dashboard extends BaseDashboard
     public function getWidgets(): array
     {
         return [
+            // Só aparece em loja de varejo com produto que controla validade (canView).
+            ExpiringBatchesWidget::class,
             FinancialSummaryWidget::class,
             PaymentMethodSummaryWidget::class,
             ProductMarginWidget::class,
