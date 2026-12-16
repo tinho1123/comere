@@ -119,7 +119,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/admin/painel-pedidos/pedidos/{order:uuid}/avancar', [OrdersKanbanController::class, 'advance'])->name('admin.orders-kanban.advance');
     Route::get('/admin/produtos/{company:uuid}/cardapio', [MenuExportController::class, 'show'])->name('admin.products.menu');
     Route::get('/admin/relatorio-vendas/{company:uuid}/export', [SalesReportExportController::class, 'export'])->name('admin.sales-report.export');
-    Route::get('/admin/produtos/modelo-importacao.csv', [PosController::class, 'csvTemplate'])->name('admin.products.csv-template');
+    Route::get('/admin/produtos/modelo-importacao.xlsx', [PosController::class, 'importTemplate'])->name('admin.products.import-template');
 
     // Frente de Caixa (PDV) do módulo Varejo
     Route::prefix('/admin/pdv/{company:uuid}')->name('admin.pos.')->group(function () {

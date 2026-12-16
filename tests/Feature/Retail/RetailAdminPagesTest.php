@@ -14,6 +14,7 @@ use App\Models\Company;
 use App\Models\Product;
 use App\Models\ProductsCategories;
 use App\Models\User;
+use App\Services\Retail\ProductSheetImporter;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -141,9 +142,31 @@ class RetailAdminPagesTest extends TestCase
     }
 
     #[Test]
+    public function the_xlsx_template_can_be_checked_and_then_imported_from_the_list_page(): void
+    {
+        $category = ProductsCategories::firstOrCreate(['name' => 'Mercearia']);
+        $upload = fn () => UploadedFile::fake()->createWithContent('modelo-produtos.xlsx', ProductSheetImporter::templateXlsx());
+
+        Livewire::test(ListProducts::class)
+            ->callAction('import_csv', data: ['file' => $upload(), 'category_id' => $category->id, 'dry_run' => true])
+            ->assertHasNoActionErrors()
+            ->assertNotified('Conferência: nada foi gravado');
+
+        $this->assertSame(0, Product::where('company_id', $this->company->id)->count());
+
+        Livewire::test(ListProducts::class)
+            ->callAction('import_csv', data: ['file' => $upload(), 'category_id' => $category->id])
+            ->assertHasNoActionErrors()
+            ->assertNotified('Importação concluída');
+
+        $this->assertSame(3, Product::where('company_id', $this->company->id)->count());
+        $this->assertSame(12.5, Product::where('company_id', $this->company->id)->where('name', 'Banana Prata')->sole()->quantity);
+    }
+
+    #[Test]
     public function the_product_list_and_csv_template_are_available(): void
     {
         $this->get(ProductResource::getUrl('index'))->assertOk()->assertSee('Importar planilha');
-        $this->get(route('admin.products.csv-template'))->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8');
+        $this->get(route('admin.products.import-template'))->assertOk()->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 }

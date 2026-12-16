@@ -8,7 +8,7 @@ Liga por empresa em **Configurações › Módulo Varejo**. Quando ativo, aparec
 |---|---|---|
 | Parâmetros do módulo | `companies.retail_enabled` + `companies.retail_settings` (JSON) — `App\Support\RetailSettings` | Toda chave tem padrão em `RetailSettings::DEFAULTS` |
 | Código de barras | `products.barcode` (único por empresa) — `App\Rules\Barcode` | GTIN (8/12/13/14 dígitos) valida dígito verificador; outros formatos = código interno |
-| Importar produtos | Produtos › **Importar planilha** — `App\Services\Retail\ProductCsvImporter` | CSV com `;` ou `,`, UTF-8 ou Windows-1252, números BR. Atualiza pelo código de barras (ou nome) |
+| Importar produtos | Produtos › **Importar planilha** — `App\Services\Retail\ProductSheetImporter` | .xlsx ou CSV (`;` ou `,`, UTF-8 ou Windows-1252), números BR. Colunas: nome, código de barras, preços, estoque (kg com 3 casas), mínimo, unidade, código da balança, controla validade, categoria (só existentes), NCM/CEST/CFOP/CSOSN-CST/origem. Atualiza pelo código de barras (ou nome); célula vazia não apaga nada. Opção "só conferir" desfaz tudo no fim. Modelo em `/admin/produtos/modelo-importacao.xlsx` |
 | Frente de Caixa (PDV) | Varejo › **Frente de Caixa** — `PointOfSale` + `PosController` + `PosSaleService` | Tela cheia, operada só pelo teclado (ver abaixo) |
 | Pagamentos da venda | `order_payments` — `OrderPayment` | Uma venda pode ter várias formas; no dinheiro, o valor já sem o troco |
 | Caixa | Varejo › **Caixas** — `CashRegisterSession` + `CashRegisterService` | Abertura com troco, fechamento com contado x esperado |

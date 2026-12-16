@@ -16,7 +16,7 @@ use App\Rules\Barcode;
 use App\Services\Fiscal\NfceService;
 use App\Services\Retail\CashRegisterService;
 use App\Services\Retail\PosSaleService;
-use App\Services\Retail\ProductCsvImporter;
+use App\Services\Retail\ProductSheetImporter;
 use App\Services\Stock\StockBatchService;
 use App\Support\Money;
 use App\Support\PixBrCode;
@@ -362,11 +362,11 @@ class PosController extends Controller
         ]);
     }
 
-    public function csvTemplate(): Response
+    public function importTemplate(): Response
     {
-        return response(ProductCsvImporter::templateCsv(), 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="modelo-produtos.csv"',
+        return response(ProductSheetImporter::templateXlsx(), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="modelo-produtos.xlsx"',
         ]);
     }
 
