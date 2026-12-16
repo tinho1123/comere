@@ -3,7 +3,7 @@
 namespace Tests\Unit\Retail;
 
 use App\Rules\Barcode;
-use App\Services\Retail\ProductCsvImporter;
+use App\Services\Retail\ProductSheetImporter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -46,7 +46,7 @@ class BarcodeRuleTest extends TestCase
     #[DataProvider('numbers')]
     public function it_parses_brazilian_and_us_numbers(string $input, ?float $expected): void
     {
-        $this->assertSame($expected, ProductCsvImporter::parseNumber($input));
+        $this->assertSame($expected, ProductSheetImporter::parseNumber($input));
     }
 
     public static function numbers(): array
