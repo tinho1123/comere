@@ -128,3 +128,11 @@ A loja usa internet reserva 4G. Na troca de conexão o caixa fica alguns segundo
 
 Isto **não** é um caixa offline: sem servidor, ele não busca produtos novos nem finaliza a venda, e a NFC-e precisa do servidor.
 
+## Alerta de NFC-e com problema
+
+A nota em contingência (ou na fila) é transmitida sozinha a cada 5 minutos, e a SEFAZ exige a transmissão em até **24 h** da venda. Nota rejeitada significa venda sem documento fiscal válido. `App\Services\Fiscal\FiscalAlerts` avisa a loja assim:
+
+- **Faixa no topo do painel**, em toda tela menos o caixa e o Painel de Pedidos, para quem pode ver Notas Fiscais. Ela diz quantas notas estão paradas e há quanto tempo, quantas foram rejeitadas e o que fazer, e leva até a lista. Fica amarela quando pede atenção e vermelha quando faltam menos de 4 h para o prazo ou o prazo já venceu.
+- **Push no celular** (`fiscal:alert`, a cada 15 minutos) em três momentos: nota parada há mais de 1 h ou rejeitada, prazo chegando (20 h) e prazo vencido. Cada aviso sai uma vez, controlado por `fiscal_documents.alert_stage`.
+- O push precisa da extensão **GMP ou BCMath** no PHP do servidor. Sem ela, o push não sai, o erro vai para o log e a faixa continua aparecendo.
+
