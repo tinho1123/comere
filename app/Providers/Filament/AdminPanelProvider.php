@@ -3,6 +3,8 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Admin\Pages\Login;
+use App\Filament\Admin\Pages\OrdersKanbanPanel;
+use App\Filament\Admin\Pages\PointOfSale;
 use App\Filament\Admin\Pages\PosPin;
 use App\Http\Middleware\RedirectToAllowedScreen;
 use App\Http\Middleware\RemoveTenantScopes;
@@ -48,6 +50,14 @@ class AdminPanelProvider extends PanelProvider
         FilamentView::registerRenderHook(
             'panels::body.end',
             fn (): string => Blade::render('@include(\'filament.orders-kanban-shortcut\')')
+        );
+
+        // NFC-e parada, perto do prazo de 24 h da SEFAZ ou rejeitada: faixa no topo de toda tela.
+        FilamentView::registerRenderHook(
+            'panels::page.start',
+            fn (): string => filament()->getTenant() && ! request()->routeIs(PointOfSale::getRouteName(), OrdersKanbanPanel::getRouteName())
+                ? Blade::render('@include(\'filament.fiscal-alert-banner\')')
+                : ''
         );
     }
 

@@ -21,7 +21,7 @@ class FiscalDocument extends Model
     protected $fillable = [
         'uuid', 'company_id', 'order_id', 'model', 'environment', 'series', 'number', 'access_key', 'status',
         'contingency', 'protocol', 'status_code', 'status_message', 'xml', 'qr_code_url', 'consult_url',
-        'total_amount', 'attempts', 'issued_at', 'authorized_at', 'cancelled_at', 'cancel_protocol', 'cancel_reason', 'cancel_xml',
+        'total_amount', 'attempts', 'alert_stage', 'issued_at', 'authorized_at', 'cancelled_at', 'cancel_protocol', 'cancel_reason', 'cancel_xml',
     ];
 
     protected $hidden = ['xml', 'cancel_xml'];
