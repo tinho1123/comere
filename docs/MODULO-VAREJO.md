@@ -11,6 +11,7 @@ Liga por empresa em **Configurações › Módulo Varejo**. Quando ativo, aparec
 | Teste do balcão | Varejo › **Teste do balcão** — `CounterTest` (página) + `App\Services\Retail\CounterDiagnosis` | Cupom de teste (`/admin/pdv/{company}/cupom-de-teste`: bordas, acentos, valores, QR) e escolha da bobina 80/58 mm (`receipt_paper_width`, vale para cupom, DANFCE e fechamento). Avisa pop-up bloqueado. Campo de leitura mostra o que o caixa entende de cada bipe: produto, etiqueta da balança com a conta, leitura com erro, leitor sem Enter no fim, e sugere a configuração da balança que acharia o produto |
 | Importar produtos | Produtos › **Importar planilha** — `App\Services\Retail\ProductSheetImporter` | .xlsx ou CSV (`;` ou `,`, UTF-8 ou Windows-1252), números BR. Colunas: nome, código de barras, preços, estoque (kg com 3 casas), mínimo, unidade, código da balança, controla validade, categoria (só existentes), NCM/CEST/CFOP/CSOSN-CST/origem. Atualiza pelo código de barras (ou nome); célula vazia não apaga nada. Opção "só conferir" desfaz tudo no fim. Modelo em `/admin/produtos/modelo-importacao.xlsx` |
 | Frente de Caixa (PDV) | Varejo › **Frente de Caixa** — `PointOfSale` + `PosController` + `PosSaleService` | Tela cheia, operada só pelo teclado (ver abaixo) |
+| Abertura da loja | Varejo › **Abertura da loja** — `OpeningChecklist` (página) + `App\Services\Retail\OpeningChecklist` | O que trava a venda no 1º dia: produtos (sem preço, sem NCM, por quilo sem código da balança, sem estoque), NFC-e (configuração, nota de teste, produção, ligada) e Pix. Cada pendência leva à lista filtrada (filtro "Pendência de cadastro", `App\Support\ProductPendency`). O menu mostra o número de pendências |
 | Pagamentos da venda | `order_payments` — `OrderPayment` | Uma venda pode ter várias formas; no dinheiro, o valor já sem o troco |
 | Caixa | Varejo › **Caixas** — `CashRegisterSession` + `CashRegisterService` | Abertura com troco, fechamento com contado x esperado |
 | Cupom | `GET /admin/pdv/{company}/cupom/{order}` — `resources/views/retail/receipt.blade.php` | 80 mm, **não fiscal** |
@@ -77,6 +78,8 @@ A NFC-e é emitida automaticamente ao finalizar cada venda no PDV, **depois** qu
 - Certificado digital **A1** (.pfx) e senha — guardados criptografados com a `APP_KEY`
 - CSC e ID do CSC (gerados no portal da SEFAZ-RJ, um para homologação e outro para produção)
 - Série e próximo número (se já emitiam em outro sistema, continuar a numeração ou usar outra série)
+
+**Virada para produção:** faça uma venda de teste em homologação, troque o ambiente para Produção **e informe o CSC de produção** (o sistema guarda de qual ambiente é o CSC salvo e não liga a NFC-e com o CSC do outro ambiente). Ao trocar o ambiente sem digitar o número, a numeração segue a última nota daquele ambiente e série (em produção, normalmente 1): as notas de teste não deixam buraco. Se a loja vem de outro sistema, digite o próximo número de lá.
 
 **Fluxo no PDV:** F10 → "CPF na nota?" (Enter vazio = sem CPF) → formas de pagamento → nota autorizada e DANFCE impresso com QR Code. Produto sem NCM não entra na venda enquanto a NFC-e estiver ativa.
 

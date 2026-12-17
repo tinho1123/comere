@@ -26,7 +26,7 @@ class CompanyFiscalSetting extends Model
     protected $fillable = [
         'company_id', 'nfce_enabled', 'environment', 'cnpj', 'state_registration', 'legal_name', 'trade_name',
         'tax_regime', 'street', 'number', 'complement', 'district', 'city', 'city_ibge_code', 'state', 'zip', 'phone',
-        'csc_id', 'csc', 'certificate', 'certificate_password', 'certificate_cnpj', 'certificate_holder',
+        'csc_id', 'csc', 'csc_environment', 'certificate', 'certificate_password', 'certificate_cnpj', 'certificate_holder',
         'certificate_valid_until', 'nfce_series', 'nfce_next_number', 'default_cfop', 'default_csosn', 'default_cst',
         'default_icms_rate', 'cancel_window_minutes', 'dfe_last_nsu', 'dfe_next_sync_at',
     ];
@@ -36,6 +36,7 @@ class CompanyFiscalSetting extends Model
     protected $casts = [
         'nfce_enabled' => 'boolean',
         'environment' => 'integer',
+        'csc_environment' => 'integer',
         'tax_regime' => 'integer',
         'csc' => 'encrypted',
         'certificate' => 'encrypted',
@@ -148,6 +149,10 @@ class CompanyFiscalSetting extends Model
             }
         }
 
+        if (filled($this->csc) && $this->csc_environment !== null && $this->csc_environment !== $this->environment) {
+            $missing[] = 'CSC de '.self::environmentLabel($this->environment).' (o CSC salvo é o de '.self::environmentLabel($this->csc_environment).'; a SEFAZ dá um para cada ambiente)';
+        }
+
         if (! $this->hasCertificate()) {
             $missing[] = 'Certificado digital A1 e senha';
         } elseif ($this->certificateExpired()) {
@@ -157,6 +162,11 @@ class CompanyFiscalSetting extends Model
         }
 
         return $missing;
+    }
+
+    public static function environmentLabel(?int $environment): string
+    {
+        return $environment === self::ENV_PRODUCTION ? 'produção' : 'homologação';
     }
 
     public function isReady(): bool

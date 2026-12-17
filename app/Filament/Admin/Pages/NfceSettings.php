@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Models\CompanyFiscalSetting;
+use App\Models\FiscalDocument;
 use App\Services\Fiscal\NfceService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -221,11 +222,17 @@ class NfceSettings extends Page implements HasForms
 
         $wantsEnabled = (bool) ($state['nfce_enabled'] ?? false);
         unset($state['nfce_enabled']);
+
+        $previousEnvironment = $settings->exists ? $settings->environment : null;
+        $previousNumber = $settings->exists ? $settings->nfce_next_number : null;
         $settings->fill($state);
 
         if (filled($raw['csc'] ?? null)) {
             $settings->csc = trim($raw['csc']);
+            $settings->csc_environment = $settings->environment;
         }
+
+        $numberNote = $this->followNumberingOfEnvironment($settings, $previousEnvironment, $previousNumber);
 
         $file = collect($raw['certificate_file'] ?? [])->first();
         $password = (string) ($raw['certificate_password'] ?? '');
@@ -256,6 +263,10 @@ class NfceSettings extends Page implements HasForms
         $settings->nfce_enabled = false;
         $settings->save();
 
+        if ($numberNote) {
+            Notification::make()->title('Ambiente trocado')->body($numberNote)->info()->persistent()->send();
+        }
+
         if ($wantsEnabled) {
             $missing = $settings->missingRequirements();
 
@@ -281,6 +292,29 @@ class NfceSettings extends Page implements HasForms
         $this->data['certificate_password'] = null;
         $this->data['csc'] = null;
         $this->data['certificate_file'] = [];
+    }
+
+    /**
+     * A numeração é contada por ambiente na SEFAZ. Ao trocar de ambiente
+     * (sem o lojista mexer no número na mesma hora), o próximo número passa
+     * a ser o seguinte ao último daquele ambiente e série — em produção,
+     * normalmente 1. Assim as notas de teste não deixam buraco na produção.
+     */
+    private function followNumberingOfEnvironment(CompanyFiscalSetting $settings, ?int $previousEnvironment, ?int $previousNumber): ?string
+    {
+        if ($previousEnvironment === null || $previousEnvironment === $settings->environment || $settings->nfce_next_number !== $previousNumber) {
+            return null;
+        }
+
+        $last = (int) FiscalDocument::where('company_id', $settings->company_id)->where('model', '65')
+            ->where('environment', $settings->environment)->where('series', $settings->nfce_series)->max('number');
+
+        $settings->nfce_next_number = $last + 1;
+        $this->data['nfce_next_number'] = $settings->nfce_next_number;
+
+        return 'Numeração de '.CompanyFiscalSetting::environmentLabel($settings->environment).': a próxima nota é a nº '
+            .$settings->nfce_next_number.' da série '.$settings->nfce_series.'. As notas do outro ambiente não contam.'
+            .' Se a loja já emitia NFC-e em outro sistema, ajuste o número e salve de novo.';
     }
 
     private function applyCertificateInfo(CompanyFiscalSetting $settings, array $info): void
