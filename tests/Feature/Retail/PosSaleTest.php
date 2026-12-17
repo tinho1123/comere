@@ -7,10 +7,12 @@ use App\Models\Client;
 use App\Models\Company;
 use App\Models\FavoredTransaction;
 use App\Models\Order;
+use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Models\ProductsCategories;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -488,5 +490,63 @@ class PosSaleTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors('order');
 
         $this->assertDatabaseHas('orders', ['id' => $number, 'status' => Order::STATUS_DELIVERED]);
+    }
+
+    #[Test]
+    public function the_same_sale_sent_twice_is_registered_once(): void
+    {
+        // Queda de conexão na hora de finalizar: o caixa reenvia a mesma venda.
+        $product = $this->product(['quantity' => 20]);
+        $this->openRegister();
+        $sale = [
+            'items' => [['product' => $product->uuid, 'quantity' => 3]],
+            'payments' => [['method' => 'cash', 'amount' => 50]],
+            'sale_uuid' => $uuid = (string) Str::uuid(),
+        ];
+
+        $first = $this->actingAs($this->user)->postJson($this->url('sell'), $sale)->assertCreated();
+        $first->assertJsonPath('data.replayed', false);
+
+        $again = $this->actingAs($this->user)->postJson($this->url('sell'), $sale)->assertOk();
+        $again->assertJsonPath('data.replayed', true)
+            ->assertJsonPath('data.order.number', $first->json('data.order.number'))
+            ->assertJsonPath('data.order.change_amount', 20);
+
+        $this->assertSame(1, Order::where('company_id', $this->company->id)->count());
+        $this->assertSame($uuid, Order::sole()->uuid);
+        $this->assertSame(17, $product->fresh()->quantity);
+        $this->assertSame(1, OrderPayment::count());
+        $this->assertSame(30.0, (float) $again->json('data.register.sales_total'));
+
+        // Outra venda, com outro identificador, entra normalmente.
+        $this->actingAs($this->user)->postJson($this->url('sell'), array_merge($sale, ['sale_uuid' => (string) Str::uuid()]))->assertCreated();
+        $this->assertSame(14, $product->fresh()->quantity);
+    }
+
+    #[Test]
+    public function a_sale_identifier_from_another_store_is_refused(): void
+    {
+        $other = Company::factory()->create(['retail_enabled' => true]);
+        $foreign = Order::forceCreate([
+            'uuid' => $uuid = (string) Str::uuid(), 'company_id' => $other->id,
+            'status' => Order::STATUS_DELIVERED, 'subtotal' => 10, 'discount_amount' => 0, 'fee_amount' => 0, 'total_amount' => 10,
+        ]);
+        $product = $this->product();
+        $this->openRegister();
+
+        $this->actingAs($this->user)->postJson($this->url('sell'), [
+            'items' => [['product' => $product->uuid, 'quantity' => 1]],
+            'payments' => [['method' => 'cash']],
+            'sale_uuid' => $uuid,
+        ])->assertUnprocessable()->assertJsonValidationErrors('sale_uuid');
+
+        $this->actingAs($this->user)->postJson($this->url('sell'), [
+            'items' => [['product' => $product->uuid, 'quantity' => 1]],
+            'payments' => [['method' => 'cash']],
+            'sale_uuid' => 'nao-e-uuid',
+        ])->assertUnprocessable()->assertJsonValidationErrors('sale_uuid');
+
+        $this->assertSame(20, $product->fresh()->quantity);
+        $this->assertSame($other->id, $foreign->fresh()->company_id);
     }
 }
