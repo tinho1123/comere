@@ -362,6 +362,18 @@ class PosController extends Controller
         ]);
     }
 
+    /** Cupom para testar a impressora: bordas do papel, acentos, valores e QR Code. */
+    public function testPrint(Company $company): View
+    {
+        $this->authorizeRetail($company);
+
+        return view('retail.test-print', [
+            'company' => $company,
+            'qrSvg' => (new QRCode(new QROptions(['outputType' => 'svg', 'outputBase64' => false, 'addQuietzone' => false])))
+                ->render('Comere: QR Code impresso e lido com sucesso.'),
+        ]);
+    }
+
     public function importTemplate(): Response
     {
         return response(ProductSheetImporter::templateXlsx(), 200, [

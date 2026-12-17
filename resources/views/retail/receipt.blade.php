@@ -29,6 +29,7 @@
         .actions { width: 80mm; margin: 0 auto 16px; display: flex; gap: 8px; font-family: system-ui, sans-serif; }
         .actions button { flex: 1; padding: 10px; border-radius: 8px; border: 0; font-size: 14px; cursor: pointer; background: #4f46e5; color: #fff; }
         .actions button.secondary { background: #27272a; }
+@include('retail.partials.paper')
         @media print {
             body { background: #fff; }
             .ticket { margin: 0; }
