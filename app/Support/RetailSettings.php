@@ -31,6 +31,8 @@ class RetailSettings
         // Textos do cupom.
         'receipt_header' => null,
         'receipt_footer' => 'Obrigado pela preferência!',
+        // Largura da bobina da impressora térmica, em mm: 80 ou 58.
+        'receipt_paper_width' => 80,
         // Esconde do menu os módulos de restaurante (mesas).
         'hide_restaurant_modules' => true,
         // Som de confirmação ao bipar um produto.
@@ -88,6 +90,12 @@ class RetailSettings
     public function favoredDueDays(): int
     {
         return max(1, (int) $this->get('favored_due_days'));
+    }
+
+    /** Largura da bobina (mm): 58 ou 80. Vale para cupom, DANFCE e fechamento de caixa. */
+    public function paperWidth(): int
+    {
+        return (int) $this->get('receipt_paper_width') === 58 ? 58 : 80;
     }
 
     public function scaleLabel(): ?ScaleLabel
