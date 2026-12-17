@@ -30,6 +30,7 @@ use App\Support\ScaleLabel;
 use chillerlan\QRCode\Common\EccLevel;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -183,7 +184,15 @@ class PosController extends Controller
             'client_name' => ['nullable', 'string', 'max:120'],
             'cpf' => ['nullable', 'string', 'max:14'],
             ManagerApproval::FIELD => ['nullable', 'string', 'max:12'],
+            // Gerado pelo caixa para cada venda e repetido se ele precisar reenviar.
+            'sale_uuid' => ['nullable', 'uuid'],
         ]);
+
+        // A mesma venda chegando de novo (o caixa não recebeu a resposta da primeira
+        // por uma queda de conexão): devolve a venda já gravada, sem vender duas vezes.
+        if (! empty($data['sale_uuid']) && $existing = $this->alreadySold($company, $request, $data['sale_uuid'])) {
+            return $existing;
+        }
 
         $fiscalActive = $this->nfce->isActive($company);
         $cpf = $this->normalizeCpf($data['cpf'] ?? null);
@@ -203,6 +212,13 @@ class PosController extends Controller
         try {
             $order = $this->sales->sell($company, $request->user(), $data);
         } catch (ValidationException $e) {
+            throw $e;
+        } catch (UniqueConstraintViolationException $e) {
+            // Duas tentativas da mesma venda ao mesmo tempo: a outra gravou primeiro.
+            if (! empty($data['sale_uuid']) && $existing = $this->alreadySold($company, $request, $data['sale_uuid'])) {
+                return $existing;
+            }
+
             throw $e;
         } catch (\Throwable $e) {
             Log::error('Falha ao registrar venda no PDV', ['message' => $e->getMessage(), 'company_id' => $company->id]);
@@ -227,12 +243,19 @@ class PosController extends Controller
             $this->transmitPendingAfterResponse($company);
         }
 
+        return $this->saleResponse($company, $request, $order, $fiscalActive, $fiscal, 201);
+    }
+
+    /** Resposta de venda gravada, já com a nota que houver — usada também no reenvio. */
+    private function saleResponse(Company $company, Request $request, Order $order, bool $fiscalActive, ?FiscalDocument $fiscal, int $status, bool $replayed = false): JsonResponse
+    {
         $register = $this->registers->currentFor($company, $request->user());
 
         return response()->json([
             'success' => true,
-            'message' => 'Venda registrada.',
+            'message' => $replayed ? 'Venda já estava registrada.' : 'Venda registrada.',
             'data' => [
+                'replayed' => $replayed,
                 'order' => [
                     'uuid' => $order->uuid,
                     'number' => $order->id,
@@ -247,7 +270,41 @@ class PosController extends Controller
                 'fiscal' => $fiscalActive ? $this->formatFiscal($fiscal) : null,
                 'register' => $register ? $this->formatRegister($register) : null,
             ],
-        ], 201);
+        ], $status);
+    }
+
+    /**
+     * Venda com este identificador já gravada nesta loja: devolve a mesma resposta.
+     * Se a primeira tentativa caiu antes da nota, emite agora (o emissor não duplica nota).
+     * O identificador de uma venda de outra loja é recusado.
+     */
+    private function alreadySold(Company $company, Request $request, string $saleUuid): ?JsonResponse
+    {
+        $order = Order::where('uuid', $saleUuid)->first();
+
+        if (! $order) {
+            return null;
+        }
+
+        if ($order->company_id !== $company->id) {
+            throw ValidationException::withMessages(['sale_uuid' => 'Identificador de venda inválido.']);
+        }
+
+        $order->load('payments');
+        $fiscalActive = $this->nfce->isActive($company);
+        $fiscal = null;
+
+        if ($fiscalActive && $order->status !== Order::STATUS_CANCELLED) {
+            try {
+                $fiscal = $this->nfce->issue($order, $this->normalizeCpf($request->input('cpf')));
+            } catch (\Throwable $e) {
+                Log::error('NFC-e: falha ao conferir a nota da venda reenviada', ['order_id' => $order->id, 'company_id' => $company->id, 'error' => $e->getMessage()]);
+            }
+        }
+
+        Log::info('PDV: venda reenviada pelo caixa, devolvida a já gravada', ['order_id' => $order->id, 'company_id' => $company->id]);
+
+        return $this->saleResponse($company, $request, $order, $fiscalActive, $fiscal, 200, replayed: true);
     }
 
     public function movement(Request $request, Company $company): JsonResponse
