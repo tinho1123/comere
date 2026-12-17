@@ -12,7 +12,7 @@ class CashMovement extends Model
 
     public const TYPE_SUPPLY = 'suprimento';
 
-    protected $fillable = ['uuid', 'company_id', 'cash_register_session_id', 'user_id', 'type', 'amount', 'reason'];
+    protected $fillable = ['uuid', 'company_id', 'cash_register_session_id', 'user_id', 'authorized_by_user_id', 'type', 'amount', 'reason'];
 
     protected $casts = ['amount' => 'decimal:2'];
 

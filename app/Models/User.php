@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Permission;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasTenants;
 use Filament\Panel;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
@@ -52,7 +54,46 @@ class User extends Authenticatable implements FilamentUser, HasTenants
 
     public function company(): BelongsToMany
     {
-        return $this->belongsToMany(Company::class, 'companies_users');
+        return $this->belongsToMany(Company::class, 'companies_users')
+            ->using(CompanyUser::class)
+            ->withPivot('store_role_id');
+    }
+
+    /** @var array<int, array<int, string>> permissões por loja, para não consultar a cada tela */
+    private array $permissionCache = [];
+
+    /** Perfil de acesso nesta loja (RBAC). */
+    public function storeRoleIn(Company $company): ?StoreRole
+    {
+        $roleId = DB::table('companies_users')->where('company_id', $company->id)->where('user_id', $this->id)->value('store_role_id');
+
+        return $roleId ? StoreRole::where('company_id', $company->id)->find($roleId) : null;
+    }
+
+    /** @return array<int, string> */
+    public function permissionsIn(Company $company): array
+    {
+        if ($this->isMaster()) {
+            return array_keys(Permission::all());
+        }
+
+        return $this->permissionCache[$company->id] ??= ($this->storeRoleIn($company)?->permissionKeys() ?? []);
+    }
+
+    public function canIn(Company $company, string $permission): bool
+    {
+        return in_array($permission, $this->permissionsIn($company), true);
+    }
+
+    /** Tem alguma tela do painel além do caixa? */
+    public function hasPanelAccessIn(Company $company): bool
+    {
+        return array_intersect($this->permissionsIn($company), Permission::panel()) !== [];
+    }
+
+    public function forgetPermissions(): void
+    {
+        $this->permissionCache = [];
     }
 
     public function companies(): BelongsToMany

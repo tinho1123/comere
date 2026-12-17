@@ -131,6 +131,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/caixa/{session:uuid}/relatorio', [PosController::class, 'registerReport'])->name('register.report')->withoutScopedBindings();
         Route::post('/caixa/movimento', [PosController::class, 'movement'])->name('register.movement');
         Route::post('/vendas/cancelar', [PosController::class, 'cancelSale'])->name('cancel');
+        Route::post('/gerente', [PosController::class, 'authorizeManager'])->name('manager')->middleware('throttle:30,1');
         Route::post('/vendas', [PosController::class, 'sell'])->name('sell')->middleware('throttle:120,1');
         Route::get('/cupom/{order:uuid}', [PosController::class, 'receipt'])->name('receipt');
         Route::get('/nfce/{document:uuid}', [PosController::class, 'danfce'])->name('danfce')->withoutScopedBindings();

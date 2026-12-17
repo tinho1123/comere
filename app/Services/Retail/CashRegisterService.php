@@ -96,7 +96,7 @@ class CashRegisterService
     /**
      * Sangria (retira dinheiro da gaveta) ou suprimento (reforço de troco).
      */
-    public function addMovement(CashRegisterSession $session, User $user, string $type, float $amount, ?string $reason = null): CashMovement
+    public function addMovement(CashRegisterSession $session, User $user, string $type, float $amount, ?string $reason = null, ?User $authorizedBy = null): CashMovement
     {
         if (! $session->isOpen()) {
             throw ValidationException::withMessages(['register' => 'O caixa está fechado.']);
@@ -112,7 +112,7 @@ class CashRegisterService
             throw ValidationException::withMessages(['amount' => 'Informe um valor maior que zero.']);
         }
 
-        return DB::transaction(function () use ($session, $user, $type, $amount, $reason) {
+        return DB::transaction(function () use ($session, $user, $type, $amount, $reason, $authorizedBy) {
             CashRegisterSession::whereKey($session->id)->lockForUpdate()->first();
 
             if ($type === CashMovement::TYPE_WITHDRAWAL) {
@@ -129,6 +129,7 @@ class CashRegisterService
                 'company_id' => $session->company_id,
                 'cash_register_session_id' => $session->id,
                 'user_id' => $user->id,
+                'authorized_by_user_id' => $authorizedBy?->id,
                 'type' => $type,
                 'amount' => $amount,
                 'reason' => $reason ? mb_substr(trim($reason), 0, 255) : null,
