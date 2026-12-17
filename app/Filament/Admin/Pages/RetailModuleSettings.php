@@ -190,6 +190,11 @@ class RetailModuleSettings extends Page implements HasForms
                     ->schema([
                         Toggle::make('auto_print_receipt')
                             ->label('Abrir impressão do cupom ao finalizar a venda'),
+                        Select::make('receipt_paper_width')
+                            ->label('Largura da bobina da impressora')
+                            ->options([80 => '80 mm (padrão)', 58 => '58 mm (impressora pequena)'])
+                            ->helperText('Na dúvida, imprima o cupom de teste em Varejo › Teste do balcão.')
+                            ->required(),
                         Textarea::make('receipt_header')
                             ->label('Texto no topo do cupom')
                             ->placeholder('Ex.: CNPJ, telefone, WhatsApp para entregas')
@@ -246,6 +251,8 @@ class RetailModuleSettings extends Page implements HasForms
         $settings['scale_code_length'] = (int) ($settings['scale_code_length'] ?? 4);
         $settings['scale_prefix'] = (string) ($settings['scale_prefix'] ?? '2');
         $settings['pix_key'] = PixBrCode::normalizeKey($settings['pix_key'] ?? null)['key'] ?? null;
+
+        $settings['receipt_paper_width'] = (int) ($settings['receipt_paper_width'] ?? 80) === 58 ? 58 : 80;
 
         foreach (['max_discount_percent', 'favored_due_days', 'expiry_alert_days'] as $numeric) {
             $settings[$numeric] = (float) ($settings[$numeric] ?? RetailSettings::DEFAULTS[$numeric]);
