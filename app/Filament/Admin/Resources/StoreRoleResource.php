@@ -9,6 +9,7 @@ use App\Support\Permission;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -17,6 +18,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
 
@@ -139,6 +141,12 @@ class StoreRoleResource extends Resource
             ->emptyStateHeading('Nenhum perfil ainda')
             ->emptyStateDescription('Crie perfis (ex.: Caixa, Gerente) e marque o que cada um acessa. O dono da loja acessa tudo sem perfil.')
             ->emptyStateIcon('heroicon-o-shield-check');
+    }
+
+    /** Só os perfis da loja aberta — explícito, sem depender do escopo global do painel. */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->where('company_id', Filament::getTenant()?->id);
     }
 
     public static function getPages(): array
