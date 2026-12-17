@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\CompanyType;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -24,6 +25,7 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 class StoreSettings extends Page implements HasForms
 {
     use InteractsWithForms;
+    use RequiresPermission;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-cog-6-tooth';
 

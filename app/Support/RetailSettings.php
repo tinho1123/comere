@@ -23,6 +23,9 @@ class RetailSettings
         // Permite dar desconto no PDV, até o percentual máximo.
         'allow_discount' => true,
         'max_discount_percent' => 10,
+        // Desconto que qualquer pessoa no caixa dá sem autorização (acima, só quem
+        // tem a permissão "Dar desconto" ou com a senha de alguém que tenha).
+        'free_discount_percent' => 0,
         // Abre a impressão do cupom (não fiscal) ao finalizar a venda.
         'auto_print_receipt' => true,
         // Textos do cupom.
@@ -67,6 +70,12 @@ class RetailSettings
     public function bool(string $key): bool
     {
         return (bool) $this->get($key);
+    }
+
+    /** Desconto livre no caixa, sem autorização (nunca acima do máximo da loja). */
+    public function freeDiscountPercent(): float
+    {
+        return min($this->maxDiscountPercent(), max(0.0, (float) $this->get('free_discount_percent')));
     }
 
     public function maxDiscountPercent(): float

@@ -41,6 +41,18 @@
             <div class="row"><span>Fechamento</span><span>{{ $session->closed_at?->format('d/m/Y H:i') }}</span></div>
         @endunless
         <div class="row"><span>Vendas</span><span>{{ $summary['sales_count'] }}</span></div>
+        @if ($blind ?? false)
+            {{-- Fechamento cego: quem imprime não tem permissão de ver os valores do caixa. --}}
+            <hr>
+            <div class="bold">DINHEIRO NA GAVETA</div>
+            <div class="row"><span>Troco inicial</span><span>{{ $brl($summary['opening_amount']) }}</span></div>
+            <div class="row"><span>Suprimentos</span><span>{{ $brl($summary['supplies_amount']) }}</span></div>
+            <div class="row"><span>Sangrias</span><span>{{ $brl($summary['withdrawals_amount']) }}</span></div>
+            @unless ($open)
+                <div class="row bold"><span>Contado</span><span>{{ $brl($summary['counted_cash_amount']) }}</span></div>
+            @endunless
+            <div class="box">CONFERÊNCIA COM O GERENTE</div>
+        @else
         <hr>
         <div class="bold">VENDAS POR FORMA DE PAGAMENTO</div>
         @foreach ($labels as $method => $label)
@@ -69,6 +81,7 @@
                 @endif
             </div>
         @endunless
+        @endif
         @if ($session->movements->isNotEmpty())
             <hr>
             <div class="bold">SANGRIAS E SUPRIMENTOS</div>

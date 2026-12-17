@@ -102,3 +102,18 @@ Em **Estoque → Entrada de notas → Ler código de barras da nota**, bipe o c�
 - As notas de compra são consultadas sempre no ambiente de **produção**, mesmo com a NFC-e em homologação (são notas reais dos fornecedores).
 - A SEFAZ bloqueia por 1 h quem consulta demais (cStat 656); o Comere respeita esse intervalo.
 - **Enviar XML** continua como alternativa (nota antiga, SEFAZ fora do ar, loja sem certificado).
+
+## Funcionários e permissões (RBAC)
+
+Cada loja monta os próprios perfis. Nenhum perfil vem pronto.
+
+- **Configurações › Perfis de acesso** (`StoreRoleResource`): o nome do perfil e o que ele acessa. São as **ações do caixa** (usar o caixa, cancelar item ou venda em andamento, desconto acima do livre, cancelar venda finalizada, sangria, ver os valores do caixa) e **cada tela do painel**. A lista de telas é lida do próprio painel (`App\Support\Permission::screens()`), então uma tela nova entra sozinha e só o dono a vê até alguém marcá-la num perfil.
+- **Gestão › Funcionários** (`UserResource`): o perfil de cada pessoa na loja, ou a marca de **dono**, que acessa tudo. As regras ficam em `App\Services\StoreAccess`: só dono mexe em dono, ninguém muda o próprio acesso e a loja nunca fica sem dono. Quem já usava o sistema antes do RBAC virou dono.
+- **Quem altera as permissões:** o dono, ou quem tiver as telas "Perfis de acesso" e "Funcionários" no perfil.
+- **Senha do caixa:** cada pessoa cria a sua no menu do usuário › *Minha senha do caixa* (4 a 8 números, com hash em `companies_users.pos_pin`). Quando alguém tenta no caixa uma ação que o perfil não permite, outra pessoa cujo perfil tenha a permissão digita a senha ali mesmo (`ManagerApproval`). São no máximo 5 tentativas erradas por minuto. Fica registrado quem autorizou: `orders.cancel_authorized_by_user_id`, `orders.discount_authorized_by_user_id` e `cash_movements.authorized_by_user_id`.
+- **Desconto livre** (Configurações do Varejo): até esse %, qualquer pessoa no caixa dá desconto sem autorização.
+- **Fechamento cego:** sem "Ver os valores do caixa", o caixa não mostra o esperado nem a sobra/falta, e o relatório impresso sai com "Conferência com o gerente".
+- **Quem só tem o caixa** entra direto na Frente de Caixa, e o "7 Sair" encerra a sessão.
+
+**Para desenvolver:** toda tela nova do painel admin usa o trait `App\Filament\Concerns\RequiresPermission`. Uma regra extra da tela vai em `canAccessScreen()`. O teste `StoreRbacTest::every_panel_screen_is_in_the_catalog_and_checks_its_permission` falha se alguma tela ficar sem. Rota fora do painel que mostra dados da loja confere com `$user->canAccessScreen($company, Tela::class)`.
+

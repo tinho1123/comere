@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\SupplierResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\PurchaseInvoice;
 use App\Models\Supplier;
 use BackedEnum;
@@ -18,6 +19,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class SupplierResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = Supplier::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-truck';

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Concerns\RequiresPermission;
 use App\Services\SalesReportService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -11,6 +12,8 @@ use Illuminate\Support\Collection;
 
 class SalesReportByPaymentMethod extends Page
 {
+    use RequiresPermission;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-banknotes';
 
     protected static ?string $navigationLabel = 'Relatório de Vendas';

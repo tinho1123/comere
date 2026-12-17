@@ -181,6 +181,7 @@ php artisan config:clear && php artisan cache:clear && php artisan route:clear &
 3. Verify no `.env` or secrets committed
 4. Confirm all new DB tables have `company_id` for tenant isolation
 5. Verify multi-tenant scoping for any new queries
+6. New admin panel screen (Resource/Page): `use RequiresPermission;` (RBAC da loja — see docs/MODULO-VAREJO.md › Funcionários e permissões)
 
 > If Sail is not running, use `./vendor/bin/pint` and `./vendor/bin/phpunit` directly.
 

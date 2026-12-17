@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Filament\Admin\Resources\FavoredTransactionResource;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\FavoredTransaction;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -21,6 +22,7 @@ use Filament\Tables\Table;
 class FiadoPage extends Page implements HasTable
 {
     use InteractsWithTable;
+    use RequiresPermission;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-credit-card';
 

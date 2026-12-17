@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Product;
 use App\Services\Retail\CounterDiagnosis;
 use App\Support\RetailSettings;
@@ -18,6 +19,8 @@ use Filament\Pages\Page;
  */
 class CounterTest extends Page
 {
+    use RequiresPermission;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-wrench-screwdriver';
 
     protected static ?string $navigationLabel = 'Teste do balcão';
@@ -37,7 +40,7 @@ class CounterTest extends Page
         return 'Varejo';
     }
 
-    public static function canAccess(): bool
+    public static function canAccessScreen(): bool
     {
         return (bool) Filament::getTenant()?->isRetail();
     }

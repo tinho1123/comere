@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\StockLossResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Product;
 use App\Models\StockBatch;
 use App\Models\StockLoss;
@@ -21,6 +22,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class StockLossResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = StockLoss::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-exclamation-triangle';

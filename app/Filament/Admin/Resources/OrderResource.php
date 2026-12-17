@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\OrderResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Client;
 use App\Models\ClientAddress;
 use App\Models\Delivery;
@@ -33,6 +34,8 @@ use Illuminate\Support\Str;
 
 class OrderResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = Order::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-shopping-cart';

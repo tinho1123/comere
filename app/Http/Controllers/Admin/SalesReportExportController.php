@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Filament\Admin\Pages\SalesReportByPaymentMethod;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\Order;
@@ -14,7 +15,7 @@ class SalesReportExportController extends Controller
 {
     public function export(Request $request, Company $company, SalesReportService $reportService): StreamedResponse
     {
-        abort_unless(auth()->user()->canAccessTenant($company), 403);
+        abort_unless(auth()->user()->canAccessScreen($company, SalesReportByPaymentMethod::class), 403);
 
         $periodType = $request->query('period_type') === 'year' ? 'year' : 'month';
         $year = (int) $request->query('year', now()->year);

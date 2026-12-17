@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\TableResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Client;
 use App\Models\Table as TableModel;
 use App\Models\TableSession;
@@ -28,6 +29,8 @@ use Illuminate\Contracts\View\View;
 
 class TableResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = TableModel::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-table-cells';

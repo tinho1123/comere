@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Concerns\RequiresPermission;
 use App\Support\PixBrCode;
 use App\Support\RetailSettings;
 use App\Support\ScaleLabel;
@@ -27,6 +28,7 @@ use Illuminate\Support\HtmlString;
 class RetailModuleSettings extends Page implements HasForms
 {
     use InteractsWithForms;
+    use RequiresPermission;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-building-storefront';
 
@@ -95,6 +97,11 @@ class RetailModuleSettings extends Page implements HasForms
                             ->live(),
                         TextInput::make('max_discount_percent')
                             ->label('Desconto máximo por venda')
+                            ->numeric()->minValue(0)->maxValue(100)->suffix('%')
+                            ->visible(fn (Get $get) => (bool) $get('allow_discount')),
+                        TextInput::make('free_discount_percent')
+                            ->label('Desconto livre no caixa')
+                            ->helperText('Qualquer pessoa no caixa dá até este desconto. Acima, só quem tem a permissão "Dar desconto" no perfil, ou com a senha de quem tem.')
                             ->numeric()->minValue(0)->maxValue(100)->suffix('%')
                             ->visible(fn (Get $get) => (bool) $get('allow_discount')),
                         Toggle::make('allow_favored')
@@ -254,7 +261,7 @@ class RetailModuleSettings extends Page implements HasForms
 
         $settings['receipt_paper_width'] = (int) ($settings['receipt_paper_width'] ?? 80) === 58 ? 58 : 80;
 
-        foreach (['max_discount_percent', 'favored_due_days', 'expiry_alert_days'] as $numeric) {
+        foreach (['max_discount_percent', 'free_discount_percent', 'favored_due_days', 'expiry_alert_days'] as $numeric) {
             $settings[$numeric] = (float) ($settings[$numeric] ?? RetailSettings::DEFAULTS[$numeric]);
         }
 

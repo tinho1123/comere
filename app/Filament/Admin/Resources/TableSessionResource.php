@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\TableSessionResource\Pages;
 use App\Filament\Admin\Resources\TableSessionResource\RelationManagers\ItemsRelationManager;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Order;
 use App\Models\TableSession;
 use BackedEnum;
@@ -26,6 +27,8 @@ use Illuminate\Support\HtmlString;
 
 class TableSessionResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = TableSession::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-list';

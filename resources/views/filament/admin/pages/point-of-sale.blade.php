@@ -15,7 +15,11 @@
             'cancel' => route('admin.pos.cancel', $tenant->uuid),
             'sell' => route('admin.pos.sell', $tenant->uuid),
             'pix' => route('admin.pos.pix', $tenant->uuid),
+            'manager' => route('admin.pos.manager', $tenant->uuid),
         ],
+        // Quem só tem o caixa (nenhuma tela do painel) sai do sistema pelo "7 Sair".
+        'exitLogout' => ! auth()->user()->hasPanelAccessIn($tenant),
+        'logoutUrl' => filament()->getLogoutUrl(),
     ];
 @endphp
 
@@ -177,6 +181,12 @@
                 cardBrands: {},
                 pendingPay: null,
                 pixQr: null,
+                // Perfil de quem está no caixa (RBAC): o que faz direto e o que pede senha.
+                operator: {},
+                discountPin: null,
+                _pinThen: null,
+                _pinBack: 'sale',
+                _pinWhy: '',
 
                 async init() {
                     setInterval(() => this.now = new Date(), 15000);
@@ -212,8 +222,11 @@
                     const res = await fetch(url, { credentials: 'same-origin', ...options, headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': this.config.csrf } });
                     const body = await res.json().catch(() => ({}));
                     if (!res.ok) {
-                        const first = body.errors ? Object.values(body.errors)[0] : null;
-                        throw new Error((Array.isArray(first) ? first[0] : first) || body.message || 'Erro de comunicação. Tente de novo.');
+                        const first = body.errors ? (body.errors.manager_pin || Object.values(body.errors)[0]) : null;
+                        const err = new Error((Array.isArray(first) ? first[0] : first) || body.message || 'Erro de comunicação. Tente de novo.');
+                        // O servidor pede a senha de quem pode autorizar: o caixa pergunta e repete a ação.
+                        err.needsPin = !!(body.errors && body.errors.manager_pin);
+                        throw err;
                     }
                     return body;
                 },
@@ -269,6 +282,7 @@
                         movReason: 'Motivo ' + (this.movType === 'sangria' ? 'da sangria' : 'do suprimento') + ' (opcional)',
                         cancelSale: 'Número da venda a cancelar',
                         cancelSaleReason: 'Motivo do cancelamento da venda #' + this.cancelNumber,
+                        pin: 'Senha de quem autoriza',
                     }[this.mode];
                 },
                 get hint() {
@@ -288,11 +302,12 @@
                         payAmount: 'Enter sem valor = ' + this.money(Math.max(this.remaining, 0)) + '  ·  Esc volta',
                         confirmCancel: 'Enter = SIM, cancelar  ·  Esc = NÃO, continuar a venda',
                         menu: '1 Fechar caixa  ·  2 Sangria  ·  3 Suprimento  ·  4 Cancelar venda finalizada  ·  5 Reimprimir cupom  ·  6 Tema  ·  7 Sair  ·  8 Leitura parcial do caixa  ·  Esc volta',
-                        movAmount: 'Dinheiro na gaveta agora: ' + this.money(this.register?.expected_cash_amount) + '  ·  Esc volta',
+                        movAmount: (this.register?.expected_cash_amount != null ? 'Dinheiro na gaveta agora: ' + this.money(this.register.expected_cash_amount) + '  ·  ' : '') + 'Esc volta',
                         movReason: 'Ex.: depósito no banco, cofre, troco do dia  ·  Enter registra  ·  Esc volta',
                         cancelSale: (this.lastSale ? 'Enter sem número = última venda (#' + this.lastSale.number + ')  ·  ' : '') + 'Só vendas deste caixa  ·  Esc volta',
                         cancelSaleReason: 'Obrigatório  ·  o estoque volta e o fiado é desfeito  ·  Esc volta',
-                        close: 'Esperado: ' + this.money(this.register?.expected_cash_amount) + '  ·  Enter fecha  ·  Esc volta',
+                        close: (this.register?.expected_cash_amount != null ? 'Esperado: ' + this.money(this.register.expected_cash_amount) : 'Conte todo o dinheiro da gaveta') + '  ·  Enter fecha  ·  Esc volta',
+                        pin: 'Só números  ·  Enter confirma  ·  Esc volta sem autorizar',
                     }[this.mode];
                 },
                 get placeholder() {
@@ -315,6 +330,7 @@
                         this.register = data.register; this.settings = data.settings; this.methods = data.payment_methods;
                         this.pixEnabled = !!data.pix; this.cardBrands = data.card_brands || {};
                         this.fiscal = data.fiscal || this.fiscal;
+                        this.operator = data.operator || {};
                         if (this.fiscal.pending) this.say(this.fiscal.pending + ' NFC-e pendente(s) de transmissão. Veja em Notas Fiscais.', 'err');
                         if (this.needsRegister) { this.go('open'); this.say('Caixa fechado. Informe o troco inicial para começar.', 'info'); }
                         else if (!this.fiscal.pending) this.say('Caixa livre.', 'ok');
@@ -374,7 +390,7 @@
                     }
                     if (this.mode === 'confirmCancel') {
                         e.preventDefault();
-                        if (k === 'Enter') { this.reset(); this.say('Venda cancelada.', 'info'); }
+                        if (k === 'Enter') this.authorize('cancel_sale', 'pos.cancel_item', 'cancelar a venda', () => { this.reset(); this.say('Venda cancelada.', 'info'); }, 'confirmCancel');
                         if (k === 'Escape') this.go('sale');
                         return;
                     }
@@ -386,7 +402,7 @@
                         if (k === '4') { if (!needsOpen()) this.go('cancelSale'); }
                         if (k === '5') { this.reprint(); this.go('sale'); }
                         if (k === '6') { this.toggleTheme(); this.go('sale'); }
-                        if (k === '7') window.location.href = this.config.exitUrl;
+                        if (k === '7') this.exit();
                         if (k === '8') { if (!needsOpen()) { this.printRegister(this.register); this.go('sale'); } }
                         if (k === 'Escape') this.go('sale');
                         return;
@@ -399,6 +415,7 @@
                     }
                     if (k === 'Escape') {
                         e.preventDefault();
+                        if (this.mode === 'pin') { this._pinThen = null; this.go(this._pinBack); this.say('Autorização cancelada.', 'info'); return; }
                         if (this.mode === 'payAmount') { this.payMethod = null; this.go('pay'); return; }
                         if (this.mode === 'cardBrand' || this.mode === 'cardNsu') { this.pendingPay = null; this.go('pay'); this.say('Cartão cancelado. Tecle a forma.', 'info'); return; }
                         if (this.mode === 'cpf') { this.cpf = null; this.go('sale'); this.say('Continue lançando itens.', 'info'); return; }
@@ -471,7 +488,8 @@
                         case 'movAmount': {
                             const v = this.num(raw);
                             if (!v || v <= 0) { this.say('Informe um valor.', 'err'); return; }
-                            if (this.movType === 'sangria' && v > (this.register?.expected_cash_amount || 0) + 0.001) { this.say('Sangria maior que o dinheiro na gaveta.', 'err'); this.input = ''; return; }
+                            if (this.movType === 'sangria' && this.register?.expected_cash_amount != null && v > this.register.expected_cash_amount + 0.001) { this.say('Sangria maior que o dinheiro na gaveta.', 'err'); this.input = ''; return; }
+                            if (this.movType === 'sangria' && !this.canAsk('pos.withdrawal')) { this.noAuthorizer('fazer sangria'); this.go('sale'); return; }
                             this.movAmount = v; this.go('movReason'); return;
                         }
                         case 'movReason': return this.saveMovement(raw);
@@ -481,6 +499,7 @@
                             this.cancelNumber = n; this.go('cancelSaleReason'); return;
                         }
                         case 'cancelSaleReason': return this.cancelSale(raw);
+                        case 'pin': return this.withPin(raw);
                     }
                 },
 
@@ -543,10 +562,12 @@
                     const n = raw ? parseInt(raw, 10) : this.lastLine?.n;
                     const line = this.lines.find(l => l.n === n && !l.canceled);
                     if (!line) { this.say('Item ' + raw + ' não existe ou já foi cancelado.', 'err'); this.input = ''; return; }
-                    line.canceled = true;
-                    if (this.discount > this.subtotal) this.discount = 0;
-                    this.go('sale');
-                    this.say('Item ' + n + ' cancelado: ' + line.name, 'info');
+                    this.authorize('cancel_item', 'pos.cancel_item', 'cancelar um item', () => {
+                        line.canceled = true;
+                        if (this.discount > this.subtotal) { this.discount = 0; this.discountPin = null; }
+                        this.go('sale');
+                        this.say('Item ' + n + ' cancelado: ' + line.name, 'info');
+                    }, 'cancelItem');
                 },
 
                 applyDiscount(raw) {
@@ -556,9 +577,15 @@
                     if (value === null || value < 0) { this.say('Valor de desconto inválido.', 'err'); return; }
                     const max = this.settings.allow_discount ? Math.round(this.subtotal * (this.settings.max_discount_percent || 0)) / 100 : 0;
                     if (value > max + 0.001) { this.say('Desconto acima do permitido (máximo ' + this.money(max) + ').', 'err'); this.input = ''; return; }
-                    this.discount = value;
-                    this.go('sale');
-                    this.say(value ? 'Desconto de ' + this.money(value) + ' aplicado.' : 'Desconto removido.', 'info');
+                    const apply = (pin) => {
+                        this.discount = value; this.discountPin = value ? pin : null;
+                        this.go('sale');
+                        this.say(value ? 'Desconto de ' + this.money(value) + ' aplicado.' : 'Desconto removido.', 'info');
+                    };
+                    // Até o desconto livre sai direto; acima, só com a permissão ou a senha de quem tem.
+                    const free = Math.round(this.subtotal * (this.operator.free_discount_percent ?? 100)) / 100;
+                    if (value <= free + 0.001) return apply(null);
+                    this.authorize('discount', 'pos.discount', 'dar esse desconto', apply, 'discount');
                 },
 
                 pickClient(raw) {
@@ -639,7 +666,7 @@
                     } finally { this.busy = false; }
                 },
 
-                async finish() {
+                async finish(pin = null) {
                     this.busy = true; this.say('Registrando a venda…', 'info');
                     try {
                         const items = {};
@@ -655,6 +682,7 @@
                             client: this.client ? this.client.uuid : null,
                             client_name: !this.client && this.clientName ? this.clientName : null,
                             cpf: this.cpf,
+                            manager_pin: pin || this.discountPin || null,
                         };
                         const { data } = await this.request(this.config.urls.sell, { method: 'POST', body: JSON.stringify(payload) });
                         this.register = data.register; this.lastSale = data.order;
@@ -669,13 +697,15 @@
                         }
                         if (this.settings.auto_print_receipt) this.reprint();
                     } catch (e) {
-                        this.beep(false); this.say(e.message, 'err');
+                        this.beep(false);
+                        if (e.needsPin) { this.busy = false; this.askPin(e.message, (p) => this.finish(p), 'pay'); return; }
+                        this.say(e.message, 'err');
                         this.payments = []; this.payMethod = null; this.mode = 'pay'; this.input = '';
                     } finally { this.busy = false; this.focus(); }
                 },
 
                 reset() {
-                    this.lines = []; this.seq = 0; this.discount = 0; this.client = null; this.clientName = ''; this.cpf = null;
+                    this.lines = []; this.seq = 0; this.discount = 0; this.discountPin = null; this.client = null; this.clientName = ''; this.cpf = null;
                     this.payments = []; this.payMethod = null; this.go('sale');
                 },
                 toggleTheme() {
@@ -693,23 +723,30 @@
                 },
 
                 // ---------- caixa ----------
-                async saveMovement(reason) {
+                async saveMovement(reason, pin = null) {
                     this.busy = true;
                     try {
-                        const res = await this.request(this.config.urls.movement, { method: 'POST', body: JSON.stringify({ type: this.movType, amount: this.movAmount, reason: reason || null }) });
+                        const res = await this.request(this.config.urls.movement, { method: 'POST', body: JSON.stringify({ type: this.movType, amount: this.movAmount, reason: reason || null, manager_pin: pin }) });
                         this.register = res.data.register; this.go('sale');
-                        this.say(res.message + ' ' + this.money(this.movAmount) + '. Gaveta: ' + this.money(this.register.expected_cash_amount) + '.', 'ok');
-                    } catch (e) { this.say(e.message, 'err'); this.go('movAmount'); }
+                        this.say(res.message + ' ' + this.money(this.movAmount) + '.' + (this.register.expected_cash_amount != null ? ' Gaveta: ' + this.money(this.register.expected_cash_amount) + '.' : ''), 'ok');
+                    } catch (e) {
+                        if (e.needsPin) { this.busy = false; this.askPin(e.message, (p) => this.saveMovement(reason, p), 'sale'); return; }
+                        this.say(e.message, 'err'); this.go('movAmount');
+                    }
                     finally { this.busy = false; this.focus(); }
                 },
-                async cancelSale(reason) {
+                async cancelSale(reason, pin = null) {
                     if (reason.length < 3) { this.say('Informe o motivo do cancelamento.', 'err'); return; }
+                    if (!pin && !this.canAsk('pos.cancel_sale')) { this.noAuthorizer('cancelar uma venda'); this.go('sale'); return; }
                     this.busy = true;
                     try {
-                        const res = await this.request(this.config.urls.cancel, { method: 'POST', body: JSON.stringify({ number: this.cancelNumber, reason }) });
+                        const res = await this.request(this.config.urls.cancel, { method: 'POST', body: JSON.stringify({ number: this.cancelNumber, reason, manager_pin: pin }) });
                         this.register = res.data.register; this.go('sale');
                         this.say(res.message + ' Estoque devolvido. Devolva ' + this.money(res.data.order.total_amount) + ' ao cliente, se ele pagou.', 'ok');
-                    } catch (e) { this.say(e.message, 'err'); this.go('cancelSale'); }
+                    } catch (e) {
+                        if (e.needsPin) { this.busy = false; this.askPin(e.message, (p) => this.cancelSale(reason, p), 'sale'); return; }
+                        this.say(e.message, 'err'); this.go('cancelSale');
+                    }
                     finally { this.busy = false; this.focus(); }
                 },
                 async openRegister(raw) {
@@ -722,6 +759,51 @@
                     } catch (e) { this.say(e.message, 'err'); }
                     finally { this.busy = false; this.focus(); }
                 },
+                // ---------- autorização (RBAC) ----------
+                can(permission) { return !this.operator.can || this.operator.can[permission] !== false; },
+                // Pode fazer, ou existe alguém com senha que pode autorizar?
+                canAsk(permission) { return this.can(permission) || !this.operator.authorizable || this.operator.authorizable[permission] !== false; },
+                noAuthorizer(what) {
+                    this.beep(false);
+                    this.say('Seu perfil não pode ' + what + ' e ninguém com senha na loja pode autorizar. O dono cria a senha em: menu do usuário › Minha senha do caixa.', 'err');
+                },
+                askPin(why, then, back) {
+                    this._pinThen = then; this._pinBack = back || 'sale'; this._pinWhy = why;
+                    this.go('pin'); this.say(why, 'info');
+                },
+                async withPin(raw) {
+                    const pin = raw.replace(/\D/g, '');
+                    if (!pin) { this.say('Digite a senha (só números).', 'err'); return; }
+                    const then = this._pinThen; this._pinThen = null;
+                    if (!then) { this.go('sale'); return; }
+                    this.go(this._pinBack);
+                    await then(pin);
+                },
+                /** Ação só da tela (cancelar item/venda em andamento, desconto): confere a senha antes de fazer. */
+                authorize(action, permission, what, then, back) {
+                    if (this.can(permission)) return then(null);
+                    if (!this.canAsk(permission)) return this.noAuthorizer(what);
+                    const attempt = async (pin) => {
+                        this.busy = true;
+                        try {
+                            const { data } = await this.request(this.config.urls.manager, { method: 'POST', body: JSON.stringify({ action, manager_pin: pin }) });
+                            this.busy = false;
+                            then(pin);
+                            this.say(this.message?.text ? this.message.text + ' Autorizado por ' + data.authorized_by + '.' : 'Autorizado por ' + data.authorized_by + '.', 'info');
+                        } catch (e) {
+                            this.busy = false; this.beep(false);
+                            if (e.needsPin) this.askPin(e.message, attempt, back); else this.say(e.message, 'err');
+                        } finally { this.focus(); }
+                    };
+                    this.askPin('Para ' + what + ', chame quem pode autorizar e peça a senha.', attempt, back);
+                },
+                exit() {
+                    if (!this.config.exitLogout) { window.location.href = this.config.exitUrl; return; }
+                    const f = document.createElement('form'); f.method = 'POST'; f.action = this.config.logoutUrl;
+                    const t = document.createElement('input'); t.type = 'hidden'; t.name = '_token'; t.value = this.config.csrf;
+                    f.appendChild(t); document.body.appendChild(f); f.submit();
+                },
+
                 async closeRegister(raw) {
                     const counted = this.num(raw);
                     if (counted === null) { this.say('Informe o valor contado (0 se não houver dinheiro).', 'err'); return; }
@@ -827,13 +909,14 @@
                         <div>
                             <p class="pos-h">Fechamento do caixa</p>
                             <div class="pos-info"><span>Troco inicial</span><b x-text="money(register.opening_amount)"></b></div>
-                            <template x-for="m in methods" :key="m.key">
+                            <template x-for="m in (register.blind ? [] : methods)" :key="m.key">
                                 <div class="pos-info"><span x-text="m.label"></span><b x-text="money(register.totals_by_payment_method?.[m.key])"></b></div>
                             </template>
                             <div class="pos-info" x-show="register.supplies_amount > 0"><span>Suprimentos</span><b x-text="'+ ' + money(register.supplies_amount)"></b></div>
                             <div class="pos-info" x-show="register.withdrawals_amount > 0"><span>Sangrias</span><b x-text="'− ' + money(register.withdrawals_amount)"></b></div>
                             <div class="pos-info"><span>Vendas</span><b x-text="register.sales_count + (register.cancelled_count ? ' (' + register.cancelled_count + ' cancelada' + (register.cancelled_count > 1 ? 's' : '') + ')' : '')"></b></div>
-                            <div class="pos-big due" style="margin-top:10px"><span>Esperado na gaveta</span><b x-text="money(register.expected_cash_amount)"></b></div>
+                            <div class="pos-big due" style="margin-top:10px" x-show="!register.blind"><span>Esperado na gaveta</span><b x-text="money(register.expected_cash_amount)"></b></div>
+                            <p style="margin-top:10px;color:var(--muted2)" x-show="register.blind">Conte todo o dinheiro da gaveta e digite o total. A conferência fica com o gerente.</p>
                         </div>
                     </template>
 
@@ -871,7 +954,7 @@
             </div>
             <div>
                 <div class="pos-prompt" x-text="prompt"></div>
-                <input x-ref="cmd" class="pos-input" type="text" autocomplete="off" spellcheck="false"
+                <input x-ref="cmd" class="pos-input" :type="mode === 'pin' ? 'password' : 'text'" autocomplete="off" spellcheck="false"
                        x-model="input" @input="onInput()" @blur="setTimeout(() => focus(), 50)"
                        :readonly="['pay', 'confirmCancel', 'menu'].includes(mode) || busy"
                        :placeholder="placeholder">
@@ -910,9 +993,11 @@
         <div class="pos-overlay" x-show="overlay === 'closed'">
             <div class="pos-card">
                 <h2>Caixa fechado</h2>
-                <p x-text="lastClosed ? lastClosed.sales_count + ' vendas · ' + money(lastClosed.sales_total) : ''"></p>
-                <div class="huge" :style="lastClosed && Math.abs(lastClosed.difference_amount) >= 0.01 ? 'color:var(--red);font-size:44px' : 'font-size:44px'"
-                     x-text="lastClosed ? (Math.abs(lastClosed.difference_amount) < 0.01 ? 'Caixa OK' : (lastClosed.difference_amount > 0 ? 'Sobra ' : 'Falta ') + money(Math.abs(lastClosed.difference_amount))) : ''"></div>
+                <p x-text="lastClosed ? lastClosed.sales_count + (lastClosed.sales_count === 1 ? ' venda' : ' vendas') + (lastClosed.blind ? '' : ' · ' + money(lastClosed.sales_total)) : ''"></p>
+                <div class="huge" x-show="lastClosed && lastClosed.blind" style="font-size:36px" x-text="lastClosed ? 'Contado: ' + money(lastClosed.counted_cash_amount) : ''"></div>
+                <p x-show="lastClosed && lastClosed.blind">A conferência fica com o gerente.</p>
+                <div class="huge" x-show="lastClosed && !lastClosed.blind" :style="lastClosed && Math.abs(lastClosed.difference_amount) >= 0.01 ? 'color:var(--red);font-size:44px' : 'font-size:44px'"
+                     x-text="lastClosed && !lastClosed.blind ? (Math.abs(lastClosed.difference_amount) < 0.01 ? 'Caixa OK' : (lastClosed.difference_amount > 0 ? 'Sobra ' : 'Falta ') + money(Math.abs(lastClosed.difference_amount))) : ''"></div>
                 <p><b>Enter</b> ou <b>F7</b> imprime o fechamento  ·  outra tecla continua</p>
             </div>
         </div>

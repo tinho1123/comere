@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\CompanyFiscalSetting;
 use App\Models\FiscalDocument;
 use App\Services\Fiscal\NfceService;
@@ -31,6 +32,7 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 class NfceSettings extends Page implements HasForms
 {
     use InteractsWithForms;
+    use RequiresPermission;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-check';
 
@@ -51,7 +53,7 @@ class NfceSettings extends Page implements HasForms
         return 'Configurações';
     }
 
-    public static function canAccess(): bool
+    public static function canAccessScreen(): bool
     {
         return (bool) Filament::getTenant()?->isRetail();
     }

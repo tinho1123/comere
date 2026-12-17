@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\FiscalDocumentResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\FiscalDocument;
 use App\Services\Fiscal\NfceService;
 use BackedEnum;
@@ -22,6 +23,8 @@ use Illuminate\Validation\ValidationException;
  */
 class FiscalDocumentResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = FiscalDocument::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-receipt-percent';
@@ -39,7 +42,7 @@ class FiscalDocumentResource extends Resource
         return 'Varejo';
     }
 
-    public static function canAccess(): bool
+    public static function canAccessScreen(): bool
     {
         return (bool) Filament::getTenant()?->isRetail();
     }

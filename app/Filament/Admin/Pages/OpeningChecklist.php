@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Concerns\RequiresPermission;
 use App\Services\Retail\OpeningChecklist as Checklist;
 use BackedEnum;
 use Filament\Facades\Filament;
@@ -13,6 +14,8 @@ use Filament\Pages\Page;
  */
 class OpeningChecklist extends Page
 {
+    use RequiresPermission;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-check';
 
     protected static ?string $navigationLabel = 'Abertura da loja';
@@ -30,7 +33,7 @@ class OpeningChecklist extends Page
         return 'Varejo';
     }
 
-    public static function canAccess(): bool
+    public static function canAccessScreen(): bool
     {
         return (bool) Filament::getTenant()?->isRetail();
     }

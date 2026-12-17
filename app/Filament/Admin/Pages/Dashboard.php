@@ -10,11 +10,14 @@ use App\Filament\Admin\Widgets\RecentOrdersWidget;
 use App\Filament\Admin\Widgets\RecentTablesWidget;
 use App\Filament\Admin\Widgets\RecentTransactionsWidget;
 use App\Filament\Admin\Widgets\TransactionChartWidget;
+use App\Filament\Concerns\RequiresPermission;
 use BackedEnum;
 use Filament\Pages\Dashboard as BaseDashboard;
 
 class Dashboard extends BaseDashboard
 {
+    use RequiresPermission;
+
     protected static ?string $navigationLabel = 'Dashboard';
 
     protected static ?string $title = 'Dashboard';

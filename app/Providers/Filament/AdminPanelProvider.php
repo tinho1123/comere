@@ -3,6 +3,8 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Admin\Pages\Login;
+use App\Filament\Admin\Pages\PosPin;
+use App\Http\Middleware\RedirectToAllowedScreen;
 use App\Http\Middleware\RemoveTenantScopes;
 use App\Models\Company;
 use Filament\Enums\ThemeMode;
@@ -10,6 +12,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\MenuItem;
 use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
@@ -68,6 +71,15 @@ class AdminPanelProvider extends PanelProvider
                 slugAttribute: 'uuid',
                 ownershipRelationship: 'company'
             )
+            ->userMenuItems([
+                MenuItem::make()
+                    ->label('Minha senha do caixa')
+                    ->icon('heroicon-o-key')
+                    ->url(fn (): string => PosPin::getUrl()),
+            ])
+            ->tenantMiddleware([
+                RedirectToAllowedScreen::class,
+            ])
             ->brandName('Painel do administrador')
             ->defaultThemeMode(ThemeMode::Dark)
             ->navigationGroups([

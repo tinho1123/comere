@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Filament\Admin\Pages\CounterTest;
+use App\Filament\Admin\Resources\CashRegisterSessionResource;
+use App\Filament\Admin\Resources\FiscalDocumentResource;
+use App\Filament\Admin\Resources\OrderResource;
 use App\Http\Controllers\Controller;
 use App\Models\CashMovement;
 use App\Models\CashRegisterSession;
@@ -15,10 +19,12 @@ use App\Models\Product;
 use App\Rules\Barcode;
 use App\Services\Fiscal\NfceService;
 use App\Services\Retail\CashRegisterService;
+use App\Services\Retail\ManagerApproval;
 use App\Services\Retail\PosSaleService;
 use App\Services\Retail\ProductSheetImporter;
 use App\Services\Stock\StockBatchService;
 use App\Support\Money;
+use App\Support\Permission;
 use App\Support\PixBrCode;
 use App\Support\ScaleLabel;
 use chillerlan\QRCode\Common\EccLevel;
@@ -42,6 +48,7 @@ class PosController extends Controller
         private CashRegisterService $registers,
         private PosSaleService $sales,
         private NfceService $nfce,
+        private ManagerApproval $approval,
     ) {}
 
     public function state(Request $request, Company $company): JsonResponse
@@ -55,6 +62,7 @@ class PosController extends Controller
             'data' => [
                 'register' => $register ? $this->formatRegister($register) : null,
                 'settings' => $company->retailSettings()->toArray(),
+                'operator' => $this->operator($request, $company),
                 'fiscal' => $this->fiscalState($company),
                 'pix' => $company->retailSettings()->pixEnabled(),
                 'card_brands' => OrderPayment::brandOptions(),
@@ -174,6 +182,7 @@ class PosController extends Controller
             'client' => ['nullable', 'string'],
             'client_name' => ['nullable', 'string', 'max:120'],
             'cpf' => ['nullable', 'string', 'max:14'],
+            ManagerApproval::FIELD => ['nullable', 'string', 'max:12'],
         ]);
 
         $fiscalActive = $this->nfce->isActive($company);
@@ -249,12 +258,18 @@ class PosController extends Controller
             'type' => ['required', 'in:'.CashMovement::TYPE_WITHDRAWAL.','.CashMovement::TYPE_SUPPLY],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:1000000'],
             'reason' => ['nullable', 'string', 'max:255'],
+            ManagerApproval::FIELD => ['nullable', 'string', 'max:12'],
         ]);
 
         $register = $this->registers->currentFor($company, $request->user());
         abort_unless($register, 422, 'Nenhum caixa aberto.');
 
-        $movement = $this->registers->addMovement($register, $request->user(), $data['type'], (float) $data['amount'], $data['reason'] ?? null);
+        // Sangria tira dinheiro da gaveta: precisa da permissão (ou da senha de quem tem). Suprimento não.
+        $authorizer = $data['type'] === CashMovement::TYPE_WITHDRAWAL
+            ? $this->approval->require($company, $request->user(), $data[ManagerApproval::FIELD] ?? null, Permission::POS_WITHDRAWAL, 'fazer sangria')
+            : null;
+
+        $movement = $this->registers->addMovement($register, $request->user(), $data['type'], (float) $data['amount'], $data['reason'] ?? null, $authorizer);
 
         return response()->json([
             'success' => true,
@@ -270,9 +285,11 @@ class PosController extends Controller
         $data = $request->validate([
             'number' => ['required', 'integer', 'min:1'],
             'reason' => ['required', 'string', 'min:3', 'max:255'],
+            ManagerApproval::FIELD => ['nullable', 'string', 'max:12'],
         ]);
 
-        $order = $this->sales->cancel($company, $request->user(), (int) $data['number'], $data['reason']);
+        $authorizer = $this->approval->require($company, $request->user(), $data[ManagerApproval::FIELD] ?? null, Permission::POS_CANCEL_SALE, 'cancelar uma venda');
+        $order = $this->sales->cancel($company, $request->user(), (int) $data['number'], $data['reason'], $authorizer);
         $register = $this->registers->currentFor($company, $request->user());
 
         return response()->json([
@@ -283,6 +300,39 @@ class PosController extends Controller
                 'register' => $register ? $this->formatRegister($register) : null,
             ],
         ]);
+    }
+
+    /**
+     * Confere a senha do gerente antes de uma ação que só existe na tela do
+     * caixa (cancelar item ou a venda em andamento). As ações gravadas no
+     * servidor (venda, cancelamento, sangria) conferem a senha de novo.
+     */
+    public function authorizeManager(Request $request, Company $company): JsonResponse
+    {
+        $this->authorizeRetail($company);
+
+        $actions = [
+            'cancel_item' => [Permission::POS_CANCEL_ITEM, 'cancelar um item'],
+            'cancel_sale' => [Permission::POS_CANCEL_ITEM, 'cancelar a venda'],
+            'discount' => [Permission::POS_DISCOUNT, 'dar este desconto'],
+        ];
+
+        $data = $request->validate([
+            ManagerApproval::FIELD => ['nullable', 'string', 'max:12'],
+            'action' => ['required', 'string', 'in:'.implode(',', array_keys($actions))],
+        ]);
+
+        [$permission, $what] = $actions[$data['action']];
+        $authorizer = $this->approval->require($company, $request->user(), $data[ManagerApproval::FIELD] ?? null, $permission, $what);
+
+        if ($authorizer && $data['action'] !== 'discount') {
+            Log::info('PDV: autorização no caixa', [
+                'company_id' => $company->id, 'action' => $data['action'],
+                'user_id' => $request->user()->id, 'authorized_by' => $authorizer->id,
+            ]);
+        }
+
+        return response()->json(['success' => true, 'data' => ['authorized_by' => $authorizer?->name ?? $request->user()->name]]);
     }
 
     /**
@@ -330,7 +380,7 @@ class PosController extends Controller
      */
     public function danfce(Company $company, FiscalDocument $document): View
     {
-        $this->authorizeRetail($company);
+        $this->authorizeRetail($company, Permission::POS_USE, Permission::screen(FiscalDocumentResource::class), Permission::screen(OrderResource::class));
         abort_unless($document->company_id === $company->id, 404);
 
         $order = $document->order?->load('items.product', 'payments');
@@ -350,7 +400,7 @@ class PosController extends Controller
 
     public function receipt(Company $company, Order $order): View
     {
-        $this->authorizeRetail($company);
+        $this->authorizeRetail($company, Permission::POS_USE, Permission::screen(OrderResource::class));
         abort_unless($order->company_id === $company->id, 404);
 
         return view('retail.receipt', [
@@ -365,7 +415,7 @@ class PosController extends Controller
     /** Cupom para testar a impressora: bordas do papel, acentos, valores e QR Code. */
     public function testPrint(Company $company): View
     {
-        $this->authorizeRetail($company);
+        $this->authorizeRetail($company, Permission::screen(CounterTest::class));
 
         return view('retail.test-print', [
             'company' => $company,
@@ -467,10 +517,15 @@ class PosController extends Controller
         return true;
     }
 
-    private function authorizeRetail(Company $company): void
+    /** Loja de varejo, usuário dela e com a permissão (por padrão, usar o caixa). */
+    private function authorizeRetail(Company $company, string ...$anyOf): void
     {
-        abort_unless(auth()->user()?->canAccessTenant($company), 403);
+        $user = auth()->user();
+        abort_unless($user?->canAccessTenant($company), 403);
         abort_unless($company->isRetail(), 403, 'O módulo Varejo não está ativo para esta loja.');
+
+        $anyOf = $anyOf ?: [Permission::POS_USE];
+        abort_unless(collect($anyOf)->contains(fn ($p) => $user->canIn($company, $p)), 403, 'Seu perfil não tem acesso a isto.');
     }
 
     /**
@@ -526,6 +581,33 @@ class PosController extends Controller
         ];
     }
 
+    /** Fechamento cego: sem a permissão "ver os valores do caixa", não vê esperado nem sobra/falta. */
+    private function isBlind(Company $company): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && ! $user->canIn($company, Permission::POS_SEE_TOTALS);
+    }
+
+    private function operator(Request $request, Company $company): array
+    {
+        $user = $request->user();
+        $settings = $company->retailSettings();
+        $can = fn (string $permission) => $user->canIn($company, $permission);
+
+        return [
+            'name' => $user->name,
+            'role' => $user->storeRoleIn($company)?->name,
+            'blind' => $this->isBlind($company),
+            // Até aqui o desconto sai direto; acima, pede a senha (se a pessoa não tiver a permissão).
+            'free_discount_percent' => $can(Permission::POS_DISCOUNT) ? $settings->maxDiscountPercent() : $settings->freeDiscountPercent(),
+            'can' => collect(ManagerApproval::authorizable())->mapWithKeys(fn ($p) => [$p => $can($p)]),
+            // Sem ninguém com senha que possa autorizar, o caixa avisa em vez de pedir senha à toa.
+            'authorizable' => collect(ManagerApproval::authorizable())
+                ->mapWithKeys(fn ($p) => [$p => $can($p) || $this->approval->canBeAuthorized($company, $p)]),
+        ];
+    }
+
     private function formatRegister(CashRegisterSession $register): array
     {
         $summary = $register->isOpen() ? $this->registers->summary($register) : [
@@ -538,13 +620,19 @@ class PosController extends Controller
             'expected_cash_amount' => (float) $register->expected_cash_amount,
         ];
 
+        // Fechamento cego: o operador conta a gaveta sem saber quanto deveria ter.
+        if ($this->isBlind($register->company)) {
+            $summary = array_merge($summary, ['expected_cash_amount' => null, 'totals_by_payment_method' => [], 'sales_total' => null]);
+        }
+
         return array_merge($summary, [
             'uuid' => $register->uuid,
             'status' => $register->status,
             'opened_at' => $register->opened_at?->toIso8601String(),
             'closed_at' => $register->closed_at?->toIso8601String(),
             'counted_cash_amount' => $register->counted_cash_amount !== null ? (float) $register->counted_cash_amount : null,
-            'difference_amount' => $register->difference_amount !== null ? (float) $register->difference_amount : null,
+            'difference_amount' => $register->difference_amount !== null && ! $this->isBlind($register->company) ? (float) $register->difference_amount : null,
+            'blind' => $this->isBlind($register->company),
             'report_url' => route('admin.pos.register.report', ['company' => $register->company->uuid, 'session' => $register->uuid]),
         ]);
     }
@@ -555,7 +643,7 @@ class PosController extends Controller
      */
     public function registerReport(Company $company, CashRegisterSession $session): View
     {
-        $this->authorizeRetail($company);
+        $this->authorizeRetail($company, Permission::POS_USE, Permission::screen(CashRegisterSessionResource::class));
         abort_unless($session->company_id === $company->id, 404);
 
         $session->load('user:id,name', 'movements.user:id,name');
@@ -565,6 +653,7 @@ class PosController extends Controller
             'session' => $session,
             'summary' => $this->formatRegister($session),
             'labels' => Order::paymentOptions(),
+            'blind' => $this->isBlind($company),
         ]);
     }
 }

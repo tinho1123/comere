@@ -39,6 +39,12 @@ class OrderPayment extends Model
         return 'uuid';
     }
 
+    /** Loja dona do pagamento. O Filament usa esta relação para filtrar pela loja aberta. */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);

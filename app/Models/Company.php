@@ -131,7 +131,14 @@ class Company extends Model
 
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'companies_users');
+        return $this->belongsToMany(User::class, 'companies_users')
+            ->using(CompanyUser::class)
+            ->withPivot('is_owner', 'store_role_id');
+    }
+
+    public function storeRoles(): HasMany
+    {
+        return $this->hasMany(StoreRole::class);
     }
 
     public function transactions(): HasMany

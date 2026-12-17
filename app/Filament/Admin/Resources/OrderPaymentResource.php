@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\OrderPaymentResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Order;
 use App\Models\OrderPayment;
 use BackedEnum;
@@ -20,6 +21,8 @@ use Illuminate\Support\Carbon;
  */
 class OrderPaymentResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = OrderPayment::class;
 
     protected static ?string $slug = 'conferencia-de-pagamentos';
@@ -41,7 +44,7 @@ class OrderPaymentResource extends Resource
         return 'Varejo';
     }
 
-    public static function canAccess(): bool
+    public static function canAccessScreen(): bool
     {
         return (bool) Filament::getTenant()?->isRetail();
     }

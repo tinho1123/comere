@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\SupplierExchangeResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Product;
 use App\Models\SupplierExchange;
 use BackedEnum;
@@ -20,6 +21,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class SupplierExchangeResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = SupplierExchange::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-arrow-path-rounded-square';

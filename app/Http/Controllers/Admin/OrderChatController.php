@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Filament\Admin\Resources\OrderResource;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\Order;
@@ -13,7 +14,7 @@ class OrderChatController extends Controller
 {
     public function index(Order $order): JsonResponse
     {
-        abort_unless(auth()->user()->canAccessTenant($order->company), 403);
+        abort_unless(auth()->user()->canAccessScreen($order->company, OrderResource::class), 403);
 
         $order->messages()
             ->where('sender_type', OrderMessage::SENDER_CLIENT)
@@ -28,7 +29,7 @@ class OrderChatController extends Controller
 
     public function store(Request $request, Order $order): JsonResponse
     {
-        abort_unless(auth()->user()->canAccessTenant($order->company), 403);
+        abort_unless(auth()->user()->canAccessScreen($order->company, OrderResource::class), 403);
         abort_unless($order->isChatOpen(), 422);
 
         $data = $request->validate([
@@ -56,7 +57,7 @@ class OrderChatController extends Controller
     {
         $company = Company::where('uuid', $request->query('company'))->firstOrFail();
 
-        abort_unless(auth()->user()->canAccessTenant($company), 403);
+        abort_unless(auth()->user()->canAccessScreen($company, OrderResource::class), 403);
 
         $orderIds = OrderMessage::where('company_id', $company->id)
             ->where('sender_type', OrderMessage::SENDER_CLIENT)

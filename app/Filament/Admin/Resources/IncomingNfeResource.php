@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\IncomingNfeResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\CompanyFiscalSetting;
 use App\Models\IncomingNfe;
 use App\Services\Fiscal\IncomingNfeService;
@@ -21,6 +22,8 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class IncomingNfeResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = IncomingNfe::class;
 
     protected static ?string $slug = 'notas-a-receber';

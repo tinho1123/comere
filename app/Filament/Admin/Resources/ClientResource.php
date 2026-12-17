@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\ClientResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Client;
 use BackedEnum;
 use Filament\Actions;
@@ -15,6 +16,8 @@ use Filament\Tables\Table;
 
 class ClientResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = Client::class;
 
     protected static ?string $tenantOwnershipRelationshipName = 'companies';

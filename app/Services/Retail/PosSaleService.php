@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Fiscal\NfceService;
 use App\Services\Stock\StockBatchService;
 use App\Support\Money;
+use App\Support\Permission;
 use App\Support\ScaleLabel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,6 +36,7 @@ class PosSaleService
         private CashRegisterService $registers,
         private NfceService $nfce,
         private StockBatchService $batches,
+        private ManagerApproval $approval,
     ) {}
 
     /**
@@ -105,6 +107,10 @@ class PosSaleService
 
             $subtotal = round(array_sum(array_column($lines, 'total')), 2);
             $discount = $this->validatedDiscount((float) ($data['discount_amount'] ?? 0), $subtotal, $settings->maxDiscountPercent());
+            // Acima do desconto livre, só quem tem a permissão (ou com a senha de quem tem).
+            $discountAuthorizer = $discount > round($subtotal * $settings->freeDiscountPercent() / 100, 2)
+                ? $this->approval->require($company, $user, $data[ManagerApproval::FIELD] ?? null, Permission::POS_DISCOUNT, 'dar este desconto')
+                : null;
             // Acréscimo por forma de pagamento (cadastro do produto) só vale
             // quando a venda é paga numa forma só.
             $surcharge = ($isFavored || $paymentMethod === null) ? 0.0 : round(array_sum(array_map(
@@ -122,6 +128,7 @@ class PosSaleService
                 'client_id' => $client?->id,
                 'subtotal' => $subtotal,
                 'discount_amount' => $discount,
+                'discount_authorized_by_user_id' => $discountAuthorizer?->id,
                 'fee_amount' => $surcharge,
                 'total_amount' => $total,
                 'received_amount' => $received,
@@ -201,7 +208,7 @@ class PosSaleService
      * fora do PDV. Devolve o estoque e desfaz o fiado (se ainda não houve
      * pagamento dele).
      */
-    public function cancel(Company $company, User $user, int $orderNumber, string $reason): Order
+    public function cancel(Company $company, User $user, int $orderNumber, string $reason, ?User $authorizedBy = null): Order
     {
         $reason = trim($reason);
 
@@ -215,7 +222,7 @@ class PosSaleService
             throw ValidationException::withMessages(['register' => 'Só dá para cancelar venda do caixa aberto.']);
         }
 
-        return DB::transaction(function () use ($company, $register, $orderNumber, $reason) {
+        return DB::transaction(function () use ($company, $user, $register, $orderNumber, $reason, $authorizedBy) {
             $order = Order::where('company_id', $company->id)
                 ->whereKey($orderNumber)
                 ->lockForUpdate()
@@ -260,6 +267,8 @@ class PosSaleService
                 'status' => Order::STATUS_CANCELLED,
                 'cancelled_at' => now(),
                 'cancellation_reason' => mb_substr($reason, 0, 255),
+                'cancelled_by_user_id' => $user->id,
+                'cancel_authorized_by_user_id' => $authorizedBy?->id,
             ]);
 
             return $order;
