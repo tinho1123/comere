@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\SaleItemResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Order;
 use App\Models\OrderItem;
 use BackedEnum;
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class SaleItemResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = OrderItem::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-receipt-percent';

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Filament\Admin\Resources\TableResource;
 use App\Http\Controllers\Controller;
 use App\Models\Table as TableModel;
 use Illuminate\Support\Facades\Http;
@@ -12,7 +13,7 @@ class TableQrController extends Controller
     {
         $table = TableModel::where('uuid', $uuid)->firstOrFail();
 
-        abort_unless(auth()->user()->canAccessTenant($table->company), 403);
+        abort_unless(auth()->user()->canAccessScreen($table->company, TableResource::class), 403);
 
         $url = route('table.show', $table->uuid);
 

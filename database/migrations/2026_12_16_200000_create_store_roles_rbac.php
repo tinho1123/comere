@@ -1,21 +1,23 @@
 <?php
 
-use App\Support\Permission;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 return new class extends Migration
 {
     /**
-     * RBAC por loja: perfis (store_roles) com permissões (store_role_permissions,
-     * catálogo em App\Support\Permission) e o perfil de cada usuário em cada
-     * loja (companies_users.store_role_id).
+     * RBAC por loja.
      *
-     * Toda loja existente recebe os perfis padrão, e quem já estava nela vira
-     * Dono — ninguém perde acesso com a mudança.
+     * - store_roles: perfis que a própria loja cria (nenhum vem pronto).
+     * - store_role_permissions: o que cada perfil acessa — telas do painel e
+     *   ações do caixa (catálogo em App\Support\Permission).
+     * - companies_users.store_role_id: o perfil de cada funcionário na loja.
+     * - companies_users.is_owner: dono da loja, acesso a tudo. Quem já estava
+     *   em alguma loja vira dono dela — ninguém perde acesso com a mudança.
+     * - companies_users.pos_pin: senha numérica (com hash) para autorizar no
+     *   caixa o que outra pessoa não pode fazer.
      */
     public function up(): void
     {
@@ -23,30 +25,28 @@ return new class extends Migration
             $table->id();
             $table->uuid('uuid')->unique();
             $table->foreignId('company_id')->constrained()->onDelete('cascade');
-            // Chave dos perfis padrão (owner, manager, cashier, stock); nula nos criados pela loja.
-            $table->string('key', 30)->nullable();
             $table->string('name', 60);
             $table->string('description', 255)->nullable();
-            $table->boolean('is_owner')->default(false);
             $table->timestamps();
 
             $table->unique(['company_id', 'name']);
-            $table->index(['company_id', 'key']);
         });
 
         Schema::create('store_role_permissions', function (Blueprint $table) {
             $table->id();
             $table->foreignId('store_role_id')->constrained()->onDelete('cascade');
-            $table->string('permission', 60);
+            $table->string('permission', 80);
 
             $table->unique(['store_role_id', 'permission']);
         });
 
         Schema::table('companies_users', function (Blueprint $table) {
-            $table->foreignId('store_role_id')->nullable()->after('user_id')->constrained()->nullOnDelete();
-            // Senha numérica (com hash) para autorizar no caixa o que outro usuário não pode.
+            $table->boolean('is_owner')->default(false)->after('user_id');
+            $table->foreignId('store_role_id')->nullable()->after('is_owner')->constrained()->nullOnDelete();
             $table->string('pos_pin')->nullable()->after('store_role_id');
         });
+
+        DB::table('companies_users')->update(['is_owner' => true]);
 
         Schema::table('orders', function (Blueprint $table) {
             $table->foreignId('cancelled_by_user_id')->nullable()->after('cancellation_reason')->constrained('users')->nullOnDelete();
@@ -57,36 +57,6 @@ return new class extends Migration
         Schema::table('cash_movements', function (Blueprint $table) {
             $table->foreignId('authorized_by_user_id')->nullable()->after('user_id')->constrained('users')->nullOnDelete();
         });
-
-        $now = now();
-
-        foreach (DB::table('companies')->pluck('id') as $companyId) {
-            $ownerId = null;
-
-            foreach (Permission::defaultRoles() as $key => $role) {
-                $roleId = DB::table('store_roles')->insertGetId([
-                    'uuid' => (string) Str::uuid(),
-                    'company_id' => $companyId,
-                    'key' => $key,
-                    'name' => $role['name'],
-                    'description' => $role['description'],
-                    'is_owner' => $role['owner'],
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]);
-
-                DB::table('store_role_permissions')->insert(array_map(
-                    fn ($permission) => ['store_role_id' => $roleId, 'permission' => $permission],
-                    $role['permissions'],
-                ));
-
-                if ($role['owner']) {
-                    $ownerId = $roleId;
-                }
-            }
-
-            DB::table('companies_users')->where('company_id', $companyId)->update(['store_role_id' => $ownerId]);
-        }
     }
 
     public function down(): void
@@ -103,7 +73,7 @@ return new class extends Migration
 
         Schema::table('companies_users', function (Blueprint $table) {
             $table->dropConstrainedForeignId('store_role_id');
-            $table->dropColumn('pos_pin');
+            $table->dropColumn(['is_owner', 'pos_pin']);
         });
 
         Schema::dropIfExists('store_role_permissions');

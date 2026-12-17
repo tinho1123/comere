@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\DriverResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Driver;
 use App\Models\DriverCompany;
 use BackedEnum;
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class DriverResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = DriverCompany::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-truck';

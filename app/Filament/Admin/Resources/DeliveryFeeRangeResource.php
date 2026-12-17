@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\DeliveryFeeRangeResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\DeliveryFeeRange;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
@@ -21,6 +22,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class DeliveryFeeRangeResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = DeliveryFeeRange::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-map-pin';

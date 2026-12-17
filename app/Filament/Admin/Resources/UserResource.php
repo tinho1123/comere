@@ -3,32 +3,50 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\UserResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
+use App\Models\StoreRole;
 use App\Models\User;
+use App\Services\Retail\ManagerApproval;
+use App\Services\StoreAccess;
 use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 class UserResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = User::class;
+
+    // O Filament vincularia sozinho todo usuário criado aqui à loja aberta, e
+    // vínculo sem perfil é de dono. Quem vincula, com o perfil escolhido, é o
+    // StoreAccess (CreateUser); a lista filtra a loja em getEloquentQuery().
+    protected static bool $isScopedToTenant = false;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-users';
 
-    protected static ?string $navigationLabel = 'Usuários';
+    protected static ?string $navigationLabel = 'Funcionários';
 
-    protected static ?string $modelLabel = 'Usuário';
+    protected static ?string $modelLabel = 'funcionário';
 
-    protected static ?string $pluralModelLabel = 'Usuários';
+    protected static ?string $pluralModelLabel = 'Funcionários';
 
     protected static ?int $navigationSort = 10;
 
@@ -87,7 +105,32 @@ class UserResource extends Resource
                         ->required(fn (string $context) => $context === 'create'),
                 ])
                 ->columns(2),
+
+            Section::make('Acesso nesta loja')
+                ->description('O dono acessa tudo. Os outros acessam o que o perfil permite (Configurações › Perfis de acesso).')
+                ->schema(static::accessFields())
+                ->columns(2),
         ]);
+    }
+
+    /** Dono ou perfil — usado no cadastro e na ação "Acesso" da lista. */
+    public static function accessFields(): array
+    {
+        return [
+            Toggle::make('is_owner')
+                ->label('Dono da loja (acesso a tudo)')
+                ->live()
+                ->visible(fn () => auth()->user()->isOwnerOf(Filament::getTenant()))
+                ->columnSpanFull(),
+            Select::make('store_role_id')
+                ->label('Perfil de acesso')
+                ->options(fn () => StoreRole::where('company_id', Filament::getTenant()->id)->orderBy('name')->pluck('name', 'id'))
+                ->required(fn (Get $get) => ! $get('is_owner'))
+                ->hidden(fn (Get $get) => (bool) $get('is_owner'))
+                ->helperText(fn () => StoreRole::where('company_id', Filament::getTenant()->id)->exists()
+                    ? null
+                    : 'Nenhum perfil criado ainda: crie em Configurações › Perfis de acesso.'),
+        ];
     }
 
     public static function table(Table $table): Table
@@ -109,15 +152,66 @@ class UserResource extends Resource
                     ->searchable()
                     ->sortable(),
 
+                TextColumn::make('access')
+                    ->label('Acesso')
+                    ->badge()
+                    ->state(fn (User $record) => $record->isOwnerOf(Filament::getTenant())
+                        ? 'Dono'
+                        : ($record->storeRoleIn(Filament::getTenant())?->name ?? 'Sem perfil'))
+                    ->color(fn (string $state) => match ($state) {
+                        'Dono' => 'success',
+                        'Sem perfil' => 'danger',
+                        default => 'primary',
+                    }),
+
+                IconColumn::make('pos_pin')
+                    ->label('Senha do caixa')
+                    ->boolean()
+                    ->state(fn (User $record) => app(ManagerApproval::class)->hasPin(Filament::getTenant(), $record))
+                    ->tooltip('Cada pessoa cria a sua no menu do usuário › Minha senha do caixa'),
+
                 TextColumn::make('created_at')
                     ->label('Na equipe desde')
                     ->date('d/m/Y')
                     ->sortable(),
             ])
-            ->actions([])
-            ->emptyStateHeading('Nenhum usuário nesta loja')
-            ->emptyStateDescription('Convide um usuário para ajudar a administrar esta loja.')
+            ->actions([
+                Action::make('access')
+                    ->label('Acesso')
+                    ->icon('heroicon-o-shield-check')
+                    ->visible(fn (User $record) => ! $record->is(auth()->user()))
+                    ->fillForm(fn (User $record) => [
+                        'is_owner' => $record->isOwnerOf(Filament::getTenant()),
+                        'store_role_id' => $record->storeRoleIn(Filament::getTenant())?->id,
+                    ])
+                    ->schema(fn () => static::accessFields())
+                    ->action(fn (User $record, array $data) => static::attempt('Acesso atualizado', fn () => app(StoreAccess::class)->change(
+                        Filament::getTenant(), auth()->user(), $record,
+                        (bool) ($data['is_owner'] ?? false), isset($data['store_role_id']) ? (int) $data['store_role_id'] : null,
+                    ))),
+                Action::make('remove')
+                    ->label('Remover da loja')
+                    ->icon('heroicon-o-user-minus')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalDescription('A pessoa perde o acesso a esta loja. A conta dela continua existindo.')
+                    ->visible(fn (User $record) => ! $record->is(auth()->user()))
+                    ->action(fn (User $record) => static::attempt('Removido da loja', fn () => app(StoreAccess::class)->remove(Filament::getTenant(), auth()->user(), $record))),
+            ])
+            ->emptyStateHeading('Nenhum funcionário nesta loja')
+            ->emptyStateDescription('Cadastre quem trabalha na loja e escolha o perfil de acesso de cada um.')
             ->emptyStateIcon('heroicon-o-users');
+    }
+
+    /** Regra de acesso recusada vira aviso na tela, não erro escondido no formulário. */
+    private static function attempt(string $success, callable $change): void
+    {
+        try {
+            $change();
+            Notification::make()->title($success)->success()->send();
+        } catch (ValidationException $e) {
+            Notification::make()->title('Não foi possível')->body(collect($e->errors())->flatten()->first())->danger()->send();
+        }
     }
 
     public static function getEloquentQuery(): Builder

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Filament\Admin\Resources\ProductResource;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\Product;
@@ -10,10 +11,7 @@ class MenuExportController extends Controller
 {
     public function show(Company $company)
     {
-        abort_unless(
-            auth()->user()->companies()->where('companies.id', $company->id)->exists(),
-            403
-        );
+        abort_unless(auth()->user()->canAccessScreen($company, ProductResource::class), 403);
 
         $categories = Product::where('company_id', $company->id)
             ->where('active', true)

@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\DeliveryResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Delivery;
 use App\Models\Driver;
 use App\Models\DriverCompany;
@@ -20,6 +21,8 @@ use Illuminate\Database\Eloquent\Collection;
 
 class DeliveryResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = Delivery::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-map-pin';

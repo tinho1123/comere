@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\ProductSubcategoryResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\ProductSubcategory;
 use BackedEnum;
 use Filament\Actions;
@@ -16,6 +17,8 @@ use Filament\Tables\Table;
 
 class ProductSubcategoryResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = ProductSubcategory::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-tag';

@@ -2,17 +2,24 @@
 
 namespace App\Support;
 
+use App\Filament\Admin\Pages\Login;
+use App\Filament\Admin\Pages\PointOfSale;
+use App\Filament\Admin\Pages\PosPin;
+use Filament\Facades\Filament;
+use Illuminate\Support\Str;
+use Throwable;
+
 /**
- * Catálogo de permissões da loja (RBAC). As permissões são fixas no código;
- * os perfis (store_roles) de cada loja escolhem quais têm.
+ * Catálogo de permissões da loja (RBAC). Cada loja monta os próprios perfis
+ * (store_roles) escolhendo daqui o que cada um acessa:
  *
- * Cada tela do painel admin declara a permissão que exige
- * (App\Filament\Concerns\RequiresPermission), e o teste
- * PanelPermissionCoverageTest garante que nenhuma tela fique sem.
+ * - Ações do caixa: fixas, listadas abaixo.
+ * - Telas do painel: lidas do próprio painel admin (cada Resource e Page).
+ *   Uma tela nova aparece sozinha na lista; até alguém marcá-la num perfil,
+ *   só o dono a vê.
  */
 class Permission
 {
-    // Caixa
     public const POS_USE = 'pos.use';
 
     public const POS_CANCEL_ITEM = 'pos.cancel_item';
@@ -25,55 +32,65 @@ class Permission
 
     public const POS_SEE_TOTALS = 'pos.see_totals';
 
-    // Vendas e atendimento
-    public const SALES_VIEW = 'sales.view';
+    public const POS = [
+        self::POS_USE => 'Usar a Frente de Caixa',
+        self::POS_CANCEL_ITEM => 'Cancelar item ou a venda em andamento',
+        self::POS_DISCOUNT => 'Dar desconto acima do desconto livre (até o máximo da loja)',
+        self::POS_CANCEL_SALE => 'Cancelar venda finalizada',
+        self::POS_WITHDRAWAL => 'Fazer sangria',
+        self::POS_SEE_TOTALS => 'Ver os valores do caixa (sem isso, o fechamento é cego)',
+    ];
 
-    public const CLIENTS_MANAGE = 'clients.manage';
+    /** Fora da lista: o login, o caixa (é a permissão "Usar a Frente de Caixa") e a senha do caixa de cada um. */
+    private const NOT_SCREENS = [Login::class, PointOfSale::class, PosPin::class];
 
-    public const DELIVERIES_MANAGE = 'deliveries.manage';
+    private static ?array $screens = null;
 
-    public const TABLES_MANAGE = 'tables.manage';
+    /** Chave da permissão de uma tela (Resource ou Page do painel admin). */
+    public static function screen(string $class): string
+    {
+        return 'tela.'.Str::kebab(class_basename($class));
+    }
 
-    // Produtos e estoque
-    public const PRODUCTS_MANAGE = 'products.manage';
+    /**
+     * @return array<string, array{class: class-string, label: string, group: string}>
+     */
+    public static function screens(): array
+    {
+        if (self::$screens !== null) {
+            return self::$screens;
+        }
 
-    public const STOCK_MANAGE = 'stock.manage';
+        $panel = Filament::getPanel('admin');
+        $classes = array_diff(array_merge($panel->getPages(), $panel->getResources()), self::NOT_SCREENS);
+        $screens = [];
 
-    // Administração
-    public const FISCAL_MANAGE = 'fiscal.manage';
+        foreach ($classes as $class) {
+            // Tela fora do menu pode dar nome e grupo próprios à permissão (permissionLabel/permissionGroup).
+            $screens[self::screen($class)] = [
+                'class' => $class,
+                'label' => self::attempt(fn () => method_exists($class, 'permissionLabel') ? $class::permissionLabel() : null)
+                    ?: self::attempt(fn () => $class::getNavigationLabel()) ?: Str::headline(class_basename($class)),
+                'group' => self::attempt(fn () => method_exists($class, 'permissionGroup') ? $class::permissionGroup() : null)
+                    ?: self::attempt(fn () => $class::getNavigationGroup()) ?: 'Geral',
+            ];
+        }
 
-    public const SETTINGS_MANAGE = 'settings.manage';
+        uasort($screens, fn ($a, $b) => [$a['group'], $a['label']] <=> [$b['group'], $b['label']]);
 
-    public const USERS_MANAGE = 'users.manage';
+        return self::$screens = $screens;
+    }
 
     /** @return array<string, array<string, string>> grupo => [permissão => descrição] */
     public static function groups(): array
     {
-        return [
-            'Caixa' => [
-                self::POS_USE => 'Usar a Frente de Caixa',
-                self::POS_CANCEL_ITEM => 'Cancelar item ou a venda em andamento',
-                self::POS_DISCOUNT => 'Dar desconto acima do limite livre (até o máximo da loja)',
-                self::POS_CANCEL_SALE => 'Cancelar venda finalizada',
-                self::POS_WITHDRAWAL => 'Fazer sangria',
-                self::POS_SEE_TOTALS => 'Ver os valores do caixa (sem isso, o fechamento é cego)',
-            ],
-            'Vendas e atendimento' => [
-                self::SALES_VIEW => 'Pedidos, vendas, caixas fechados e relatórios',
-                self::CLIENTS_MANAGE => 'Clientes e fiado',
-                self::DELIVERIES_MANAGE => 'Entregas, motoristas e taxas de entrega',
-                self::TABLES_MANAGE => 'Mesas e comandas',
-            ],
-            'Produtos e estoque' => [
-                self::PRODUCTS_MANAGE => 'Produtos, preços, categorias, cupons e importação',
-                self::STOCK_MANAGE => 'Estoque, fornecedores, entrada de notas, perdas e validades',
-            ],
-            'Administração' => [
-                self::FISCAL_MANAGE => 'Nota fiscal (NFC-e): configuração e notas emitidas',
-                self::SETTINGS_MANAGE => 'Configurações da loja e do varejo',
-                self::USERS_MANAGE => 'Usuários e perfis de acesso',
-            ],
-        ];
+        $groups = ['Caixa' => self::POS];
+
+        foreach (self::screens() as $key => $screen) {
+            $groups['Telas · '.$screen['group']][$key] = $screen['label'];
+        }
+
+        return $groups;
     }
 
     /** @return array<string, string> */
@@ -84,7 +101,7 @@ class Permission
 
     public static function exists(string $permission): bool
     {
-        return array_key_exists($permission, self::all());
+        return isset(self::POS[$permission]) || isset(self::screens()[$permission]);
     }
 
     public static function label(string $permission): string
@@ -92,49 +109,20 @@ class Permission
         return self::all()[$permission] ?? $permission;
     }
 
-    /** Permissões que abrem alguma tela do painel (o caixa é tela cheia à parte). */
+    /** @return array<int, string> permissões de tela (o painel, fora o caixa) */
     public static function panel(): array
     {
-        return array_values(array_filter(array_keys(self::all()), fn ($p) => ! str_starts_with($p, 'pos.')));
+        return array_keys(self::screens());
     }
 
-    /**
-     * Perfis que toda loja recebe. O Dono tem tudo e não pode ser editado.
-     *
-     * @return array<string, array{name: string, description: string, owner: bool, permissions: array<int, string>}>
-     */
-    public static function defaultRoles(): array
+    private static function attempt(callable $fn): ?string
     {
-        $pos = [self::POS_USE, self::POS_CANCEL_ITEM, self::POS_DISCOUNT, self::POS_CANCEL_SALE, self::POS_WITHDRAWAL, self::POS_SEE_TOTALS];
+        try {
+            $value = $fn();
 
-        return [
-            'owner' => [
-                'name' => 'Dono',
-                'description' => 'Acesso a tudo. Não pode ser alterado.',
-                'owner' => true,
-                'permissions' => array_keys(self::all()),
-            ],
-            'manager' => [
-                'name' => 'Gerente',
-                'description' => 'Toca a loja no dia a dia e autoriza o caixa. Não mexe em configurações nem usuários.',
-                'owner' => false,
-                'permissions' => array_merge($pos, [
-                    self::SALES_VIEW, self::CLIENTS_MANAGE, self::DELIVERIES_MANAGE, self::TABLES_MANAGE,
-                    self::PRODUCTS_MANAGE, self::STOCK_MANAGE, self::FISCAL_MANAGE,
-                ]),
-            ],
-            'cashier' => [
-                'name' => 'Operador de caixa',
-                'description' => 'Só a Frente de Caixa. Cancelar, sangria e desconto pedem a senha de quem pode.',
-                'owner' => false,
-                'permissions' => [self::POS_USE],
-            ],
-            'stock' => [
-                'name' => 'Estoquista',
-                'description' => 'Produtos, preços e estoque.',
-                'owner' => false,
-                'permissions' => [self::PRODUCTS_MANAGE, self::STOCK_MANAGE],
-            ],
-        ];
+            return is_string($value) ? $value : null;
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

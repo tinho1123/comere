@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Filament\Admin\Resources\OrderResource;
 use App\Filament\Admin\Resources\TableSessionResource;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
@@ -19,7 +20,7 @@ class PendingOrdersController extends Controller
     {
         $company = Company::where('uuid', $request->query('company'))->firstOrFail();
 
-        abort_unless(auth()->user()->canAccessTenant($company), 403);
+        abort_unless(auth()->user()->canAccessScreen($company, OrderResource::class), 403);
 
         $openSessionItems = TableSessionItem::whereHas('session', function ($query) use ($company): void {
             $query->where('company_id', $company->id)->where('status', 'open');
@@ -63,7 +64,7 @@ class PendingOrdersController extends Controller
     {
         $company = Company::where('uuid', $request->query('company'))->firstOrFail();
 
-        abort_unless(auth()->user()->canAccessTenant($company), 403);
+        abort_unless(auth()->user()->canAccessScreen($company, OrderResource::class), 403);
 
         $orders = Order::where('company_id', $company->id)
             ->where('status', Order::STATUS_PENDING)
@@ -87,7 +88,7 @@ class PendingOrdersController extends Controller
     {
         $company = Company::where('uuid', $request->query('company'))->firstOrFail();
 
-        abort_unless(auth()->user()->canAccessTenant($company), 403);
+        abort_unless(auth()->user()->canAccessScreen($company, OrderResource::class), 403);
 
         $sessions = TableSession::where('company_id', $company->id)
             ->where('status', 'open')
@@ -107,14 +108,14 @@ class PendingOrdersController extends Controller
 
     public function approveOrder(Request $request, Order $order): JsonResponse
     {
-        abort_unless(auth()->user()->canAccessTenant($order->company), 403);
+        abort_unless(auth()->user()->canAccessScreen($order->company, OrderResource::class), 403);
 
         return $this->doApprove($order);
     }
 
     public function rejectOrder(Request $request, Order $order): JsonResponse
     {
-        abort_unless(auth()->user()->canAccessTenant($order->company), 403);
+        abort_unless(auth()->user()->canAccessScreen($order->company, OrderResource::class), 403);
 
         return $this->doReject($order);
     }

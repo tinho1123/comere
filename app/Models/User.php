@@ -56,16 +56,27 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     {
         return $this->belongsToMany(Company::class, 'companies_users')
             ->using(CompanyUser::class)
-            ->withPivot('store_role_id');
+            ->withPivot('is_owner', 'store_role_id');
     }
 
     /** @var array<int, array<int, string>> permissões por loja, para não consultar a cada tela */
     private array $permissionCache = [];
 
-    /** Perfil de acesso nesta loja (RBAC). */
+    private function membership(Company $company): ?object
+    {
+        return DB::table('companies_users')->where('company_id', $company->id)->where('user_id', $this->id)->first(['is_owner', 'store_role_id']);
+    }
+
+    /** Dono da loja: acesso a tudo (o master também). */
+    public function isOwnerOf(Company $company): bool
+    {
+        return $this->isMaster() || (bool) $this->membership($company)?->is_owner;
+    }
+
+    /** Perfil de acesso nesta loja (RBAC). Dono não precisa de perfil. */
     public function storeRoleIn(Company $company): ?StoreRole
     {
-        $roleId = DB::table('companies_users')->where('company_id', $company->id)->where('user_id', $this->id)->value('store_role_id');
+        $roleId = $this->membership($company)?->store_role_id;
 
         return $roleId ? StoreRole::where('company_id', $company->id)->find($roleId) : null;
     }
@@ -73,16 +84,20 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     /** @return array<int, string> */
     public function permissionsIn(Company $company): array
     {
-        if ($this->isMaster()) {
-            return array_keys(Permission::all());
-        }
-
-        return $this->permissionCache[$company->id] ??= ($this->storeRoleIn($company)?->permissionKeys() ?? []);
+        return $this->permissionCache[$company->id] ??= $this->isOwnerOf($company)
+            ? array_keys(Permission::all())
+            : ($this->storeRoleIn($company)?->permissionKeys() ?? []);
     }
 
     public function canIn(Company $company, string $permission): bool
     {
         return in_array($permission, $this->permissionsIn($company), true);
+    }
+
+    /** Pode abrir esta tela do painel (Resource/Page) nesta loja? */
+    public function canAccessScreen(Company $company, string $screenClass): bool
+    {
+        return $this->canAccessTenant($company) && $this->canIn($company, Permission::screen($screenClass));
     }
 
     /** Tem alguma tela do painel além do caixa? */

@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\PurchaseInvoiceResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Product;
 use App\Models\ProductsCategories;
 use App\Models\PurchaseInvoice;
@@ -30,6 +31,8 @@ use Illuminate\Support\HtmlString;
  */
 class PurchaseInvoiceResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = PurchaseInvoice::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-arrow-down';

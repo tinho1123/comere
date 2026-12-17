@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\StockBatchResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Product;
 use App\Models\StockBatch;
 use App\Services\Stock\StockBatchService;
@@ -24,6 +25,8 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class StockBatchResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = StockBatch::class;
 
     protected static ?string $slug = 'validades';
@@ -45,7 +48,7 @@ class StockBatchResource extends Resource
         return 'Estoque';
     }
 
-    public static function canAccess(): bool
+    public static function canAccessScreen(): bool
     {
         return (bool) Filament::getTenant()?->isRetail();
     }

@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\CouponResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Coupon;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
@@ -24,6 +25,8 @@ use Illuminate\Support\Str;
 
 class CouponResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = Coupon::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-ticket';

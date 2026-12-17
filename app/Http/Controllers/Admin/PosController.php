@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Filament\Admin\Pages\CounterTest;
+use App\Filament\Admin\Resources\CashRegisterSessionResource;
+use App\Filament\Admin\Resources\FiscalDocumentResource;
+use App\Filament\Admin\Resources\OrderResource;
 use App\Http\Controllers\Controller;
 use App\Models\CashMovement;
 use App\Models\CashRegisterSession;
@@ -376,7 +380,7 @@ class PosController extends Controller
      */
     public function danfce(Company $company, FiscalDocument $document): View
     {
-        $this->authorizeRetail($company, Permission::POS_USE, Permission::FISCAL_MANAGE, Permission::SALES_VIEW);
+        $this->authorizeRetail($company, Permission::POS_USE, Permission::screen(FiscalDocumentResource::class), Permission::screen(OrderResource::class));
         abort_unless($document->company_id === $company->id, 404);
 
         $order = $document->order?->load('items.product', 'payments');
@@ -396,7 +400,7 @@ class PosController extends Controller
 
     public function receipt(Company $company, Order $order): View
     {
-        $this->authorizeRetail($company, Permission::POS_USE, Permission::SALES_VIEW);
+        $this->authorizeRetail($company, Permission::POS_USE, Permission::screen(OrderResource::class));
         abort_unless($order->company_id === $company->id, 404);
 
         return view('retail.receipt', [
@@ -411,7 +415,7 @@ class PosController extends Controller
     /** Cupom para testar a impressora: bordas do papel, acentos, valores e QR Code. */
     public function testPrint(Company $company): View
     {
-        $this->authorizeRetail($company);
+        $this->authorizeRetail($company, Permission::screen(CounterTest::class));
 
         return view('retail.test-print', [
             'company' => $company,
@@ -639,7 +643,7 @@ class PosController extends Controller
      */
     public function registerReport(Company $company, CashRegisterSession $session): View
     {
-        $this->authorizeRetail($company, Permission::POS_USE, Permission::SALES_VIEW);
+        $this->authorizeRetail($company, Permission::POS_USE, Permission::screen(CashRegisterSessionResource::class));
         abort_unless($session->company_id === $company->id, 404);
 
         $session->load('user:id,name', 'movements.user:id,name');

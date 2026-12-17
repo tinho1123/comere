@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\CashRegisterSessionResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\CashMovement;
 use App\Models\CashRegisterSession;
 use App\Models\Order;
@@ -24,6 +25,8 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class CashRegisterSessionResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = CashRegisterSession::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-banknotes';
@@ -41,7 +44,7 @@ class CashRegisterSessionResource extends Resource
         return 'Varejo';
     }
 
-    public static function canAccess(): bool
+    public static function canAccessScreen(): bool
     {
         return (bool) Filament::getTenant()?->isRetail();
     }

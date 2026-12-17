@@ -129,17 +129,11 @@ class Company extends Model
         $this->update(['rating' => $avg ? round($avg, 1) : null]);
     }
 
-    protected static function booted(): void
-    {
-        // Toda loja nasce com os perfis de acesso padrão (Dono, Gerente, Operador de caixa, Estoquista).
-        static::created(fn (Company $company) => StoreRole::ensureDefaultsFor($company));
-    }
-
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'companies_users')
             ->using(CompanyUser::class)
-            ->withPivot('store_role_id');
+            ->withPivot('is_owner', 'store_role_id');
     }
 
     public function storeRoles(): HasMany

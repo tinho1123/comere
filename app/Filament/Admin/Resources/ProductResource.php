@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\ProductResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\CompanyFiscalSetting;
 use App\Models\Product;
 use App\Models\ProductSubcategory;
@@ -27,6 +28,8 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class ProductResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = Product::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-shopping-bag';

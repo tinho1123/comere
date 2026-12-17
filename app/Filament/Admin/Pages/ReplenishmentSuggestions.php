@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Product;
 use App\Models\SupplierOrder;
 use App\Services\StockReplenishmentService;
@@ -20,6 +21,7 @@ use Filament\Tables\Table;
 class ReplenishmentSuggestions extends Page implements HasTable
 {
     use InteractsWithTable;
+    use RequiresPermission;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-list';
 

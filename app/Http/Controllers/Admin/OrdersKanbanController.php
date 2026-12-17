@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Filament\Admin\Pages\OrdersKanbanPanel;
 use App\Filament\Admin\Resources\OrderResource;
 use App\Filament\Admin\Resources\TableSessionResource;
 use App\Http\Controllers\Controller;
@@ -25,7 +26,7 @@ class OrdersKanbanController extends Controller
     {
         $company = Company::where('uuid', $request->query('company'))->firstOrFail();
 
-        abort_unless(auth()->user()->canAccessTenant($company), 403);
+        abort_unless(auth()->user()->canAccessScreen($company, OrdersKanbanPanel::class), 403);
 
         $orders = Order::where('company_id', $company->id)
             ->where('status', '!=', Order::STATUS_CANCELLED)
@@ -72,7 +73,7 @@ class OrdersKanbanController extends Controller
      */
     public function advance(Request $request, Order $order): JsonResponse
     {
-        abort_unless(auth()->user()->canAccessTenant($order->company), 403);
+        abort_unless(auth()->user()->canAccessScreen($order->company, OrdersKanbanPanel::class), 403);
 
         $data = $request->validate([
             'to' => ['required', 'in:em_preparo,entregue'],

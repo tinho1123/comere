@@ -5,11 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 
 /**
- * Vínculo usuário–loja (companies_users), com o perfil de acesso nesta loja.
+ * Vínculo usuário–loja (companies_users): dono ou funcionário com um perfil.
  *
- * Quem é vinculado sem perfil vira Dono: é o caso de quem cria a loja (painel
- * master) e de todo vínculo feito antes do RBAC. A tela de usuários sempre
- * escolhe o perfil.
+ * Vínculo feito sem dizer nada (painel master criando a loja e o primeiro
+ * usuário, vínculos antigos) é de dono. A tela de Funcionários sempre diz
+ * se é dono ou qual o perfil.
  */
 class CompanyUser extends Pivot
 {
@@ -17,11 +17,13 @@ class CompanyUser extends Pivot
 
     public $incrementing = true;
 
+    protected $casts = ['is_owner' => 'boolean'];
+
     protected static function booted(): void
     {
         static::creating(function (CompanyUser $pivot) {
-            if ($pivot->store_role_id === null && $pivot->company_id) {
-                $pivot->store_role_id = StoreRole::ownerOf(Company::findOrFail($pivot->company_id))->id;
+            if (! array_key_exists('is_owner', $pivot->getAttributes())) {
+                $pivot->is_owner = $pivot->store_role_id === null;
             }
         });
     }

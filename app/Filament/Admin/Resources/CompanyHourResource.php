@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\CompanyHourResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\CompanyHour;
 use BackedEnum;
 use Filament\Actions\EditAction;
@@ -17,6 +18,8 @@ use UnitEnum;
 
 class CompanyHourResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = CompanyHour::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clock';

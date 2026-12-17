@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\FavoredTransactionResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Client;
 use App\Models\FavoredTransaction;
 use App\Models\Product;
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class FavoredTransactionResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = FavoredTransaction::class;
 
     protected static ?string $modelLabel = 'Fiado';
@@ -26,6 +29,17 @@ class FavoredTransactionResource extends Resource
     protected static ?string $pluralModelLabel = 'Fiados';
 
     protected static bool $shouldRegisterNavigation = false;
+
+    /** Fora do menu (abre pela tela Fiados): nome próprio na lista de permissões. */
+    public static function permissionLabel(): string
+    {
+        return 'Fiados: lançar e editar';
+    }
+
+    public static function permissionGroup(): string
+    {
+        return 'Gestão';
+    }
 
     public static function form(Schema $form): Schema
     {

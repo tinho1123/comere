@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Delivery;
 use App\Models\Driver;
 use App\Models\DriverPayout;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\DB;
 class DriverPayouts extends Page implements HasTable
 {
     use InteractsWithTable;
+    use RequiresPermission;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-banknotes';
 

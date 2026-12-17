@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Support\Permission;
 use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
@@ -32,6 +33,8 @@ class PointOfSale extends Page
 
     public static function canAccess(): bool
     {
-        return (bool) Filament::getTenant()?->isRetail();
+        $tenant = Filament::getTenant();
+
+        return (bool) $tenant?->isRetail() && (bool) auth()->user()?->canIn($tenant, Permission::POS_USE);
     }
 }

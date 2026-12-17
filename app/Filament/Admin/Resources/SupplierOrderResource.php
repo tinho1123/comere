@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\SupplierOrderResource\Pages;
+use App\Filament\Concerns\RequiresPermission;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\SupplierOrder;
@@ -23,6 +24,8 @@ use Illuminate\Support\Carbon;
 
 class SupplierOrderResource extends Resource
 {
+    use RequiresPermission;
+
     protected static ?string $model = SupplierOrder::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-check';
