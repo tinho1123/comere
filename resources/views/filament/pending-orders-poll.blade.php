@@ -231,6 +231,11 @@
             align-items: center;
             gap: 0.25rem;
         }
+        .coa-chip-icon {
+            width: 0.75rem;
+            height: 0.75rem;
+            flex-shrink: 0;
+        }
         html.dark .coa-chip {
             color: #c7d2fe;
             background: rgba(99, 102, 241, 0.16);
@@ -411,7 +416,7 @@
 
                 const deepLink = `${ordersIndexUrl}?pedido=${encodeURIComponent(order.uuid)}`;
 
-                swRegistration.showNotification('🛒 Novo pedido no marketplace', {
+                swRegistration.showNotification('Novo pedido no marketplace', {
                     body: `${order.client_name || 'Cliente'} · ${order.items_count} ${order.items_count === 1 ? 'item' : 'itens'} · ${formatMoney(order.total_amount)}`,
                     icon: '/icons/icon-192x192.png',
                     badge: '/icons/icon-72x72.png',
@@ -573,6 +578,16 @@
                 return div.innerHTML;
             }
 
+            const COA_CHIP_ICON_PATHS = {
+                pin: 'M15 10.5a3 3 0 11-6 0 3 3 0 016 0z M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z',
+                distance: 'M4.5 19.5l15-15m0 0H8.25m11.25 0v11.25',
+                payment: 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 7.5h4.5m-4.5-3h7.5M3.75 4.5h16.5a1.5 1.5 0 011.5 1.5v12a1.5 1.5 0 01-1.5 1.5H3.75a1.5 1.5 0 01-1.5-1.5v-12a1.5 1.5 0 011.5-1.5z',
+            };
+
+            function coaChipIcon(name) {
+                return `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="coa-chip-icon"><path stroke-linecap="round" stroke-linejoin="round" d="${COA_CHIP_ICON_PATHS[name]}" /></svg>`;
+            }
+
             function formatMoney(value) {
                 return 'R$ ' + Number(value || 0).toFixed(2).replace('.', ',');
             }
@@ -608,20 +623,20 @@
                 `).join('');
 
                 const addressChip = order.address
-                    ? `<span class="coa-chip">📍 ${escapeHtml(order.neighborhood || order.address)}</span>`
-                    : '<span class="coa-chip">📍 Endereço não informado</span>';
+                    ? `<span class="coa-chip">${coaChipIcon('pin')} ${escapeHtml(order.neighborhood || order.address)}</span>`
+                    : `<span class="coa-chip">${coaChipIcon('pin')} Endereço não informado</span>`;
 
                 const distanceChip = order.distance_km !== null
-                    ? `<span class="coa-chip">📏 ${Number(order.distance_km).toFixed(1).replace('.', ',')} km</span>`
+                    ? `<span class="coa-chip">${coaChipIcon('distance')} ${Number(order.distance_km).toFixed(1).replace('.', ',')} km</span>`
                     : '';
 
-                const paymentChip = `<span class="coa-chip coa-chip--payment">💳 ${escapeHtml(order.payment_method_label)}</span>`;
+                const paymentChip = `<span class="coa-chip coa-chip--payment">${coaChipIcon('payment')} ${escapeHtml(order.payment_method_label)}</span>`;
 
                 card.innerHTML = `
                     <div class="coa-header" data-action="toggle">
                         <span class="coa-pulse"></span>
                         <span class="coa-header-title">
-                            🛒 Novo pedido no marketplace
+                            Novo pedido no marketplace
                             <span class="coa-time">· ${timeAgoLabel(order.created_at)}</span>
                         </span>
                         <button type="button" class="coa-toggle" data-action="toggle" title="Minimizar">▾</button>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import MarketplaceLayout from '../../Layouts/MarketplaceLayout';
 import { Link, router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Heart, MapPin, Search, X } from 'lucide-react';
+import { Heart, MapPin, Search, Star, X } from 'lucide-react';
 import axios from 'axios';
 import { getCurrentPosition, haversineKm, reverseGeocode } from '../../utils/geo';
 
@@ -194,7 +194,10 @@ function StoreCard({ store, isFavorited, onToggleFavorite }) {
                         )}
                     </div>
                     <div className="flex items-center gap-2 text-xs text-gray-500 font-medium mt-1">
-                        <span className="text-yellow-500">★ {store.rating}</span>
+                        <span className="flex items-center gap-0.5 text-yellow-500">
+                            <Star size={12} fill="currentColor" />
+                            {store.rating}
+                        </span>
                         <span>•</span>
                         <span className="truncate">{store.type}</span>
                     </div>

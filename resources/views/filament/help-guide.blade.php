@@ -123,8 +123,13 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 14px;
             flex-shrink: 0;
+        }
+
+        .chg-flow-icon-svg {
+            width: 16px;
+            height: 16px;
+            color: #818cf8;
         }
 
         .chg-flow-text {
@@ -307,9 +312,36 @@
             const replenishmentSuggestionsUrl = @js(\App\Filament\Admin\Pages\ReplenishmentSuggestions::getUrl());
             const stockLossesIndexUrl = @js(\App\Filament\Admin\Resources\StockLossResource::getUrl('index'));
 
+            const CHG_ICON_SHAPES = {
+                'box': '<path d="M3 7l9-4 9 4v10l-9 4-9-4V7z" /><path d="M3 7l9 4 9-4" /><path d="M12 11v10" />',
+                'pencil': '<path d="M4 20l1-4L16 5l3 3L8 19l-4 1z" />',
+                'qrcode': '<g stroke="none" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="1" /><rect x="13" y="3" width="8" height="8" rx="1" /><rect x="3" y="13" width="8" height="8" rx="1" /><rect x="14" y="14" width="2.5" height="2.5" /><rect x="18.5" y="14" width="2.5" height="2.5" /><rect x="14" y="18.5" width="2.5" height="2.5" /><rect x="18.5" y="18.5" width="2.5" height="2.5" /></g>',
+                'truck': '<path d="M2 7h11v8H2V7z" /><path d="M13 10h4l3 3v2h-7v-5z" /><circle cx="6" cy="18" r="1.75" /><circle cx="17" cy="18" r="1.75" />',
+                'user': '<circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6" />',
+                'credit-card': '<rect x="3" y="6" width="18" height="12" rx="1.5" /><path d="M3 10h18" /><path d="M6 15h4" />',
+                'tag': '<path d="M4 4h7l9 9-7 7-9-9V4z" /><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none" />',
+                'map-pin': '<path d="M12 21s-7-6.5-7-11.5A7 7 0 1119 9.5C19 14.5 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.25" />',
+                'key': '<circle cx="15" cy="9" r="4" /><path d="M12 12L5 19v2h2l1-1h2v-2h2l1.5-1.5" />',
+                'document-text': '<path d="M6 3h9l3 3v15H6V3z" /><path d="M9 9h6" /><path d="M9 13h6" /><path d="M9 17h3" />',
+                'chart-bar': '<path d="M4 20V10" /><path d="M10 20V6" /><path d="M16 20v-8" /><path d="M4 20h12" />',
+                'storefront': '<path d="M4 9l1-5h14l1 5" /><path d="M4 9v11h16V9" /><path d="M4 9h16" /><path d="M10 20v-6h4v6" />',
+                'arrow-path': '<path d="M4 9a8 8 0 0114-5m2 0v5h-5" /><path d="M20 15a8 8 0 01-14 5m-2 0v-5h5" />',
+                'clipboard-list': '<path d="M9 3h6v3H9z" /><path d="M6 6h12v15H6z" /><path d="M9 11h6" /><path d="M9 14h6" /><path d="M9 17h3" />',
+                'cart': '<path d="M3 4h2l2 11h11l2-7H6" /><circle cx="9" cy="20" r="1" /><circle cx="17" cy="20" r="1" />',
+                'warning': '<path d="M12 3l10 18H2L12 3z" /><path d="M12 9v5" /><path d="M12 17h.01" />',
+                'check-circle': '<circle cx="12" cy="12" r="9" /><path d="M8 12l2.5 2.5L16 9" />',
+                'bell': '<path d="M12 3a5 5 0 00-5 5v3c0 2-1 3-1 3h12s-1-1-1-3V8a5 5 0 00-5-5z" /><path d="M10 19a2 2 0 004 0" />',
+            };
+
+            function chgFlowIconSvg(key) {
+                return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="chg-flow-icon-svg">'
+                    + (CHG_ICON_SHAPES[key] || '')
+                    + '</svg>';
+            }
+
             const FLOWS = {
                 'produto-criar': {
-                    icon: '📦',
+                    icon: 'box',
                     label: 'Criar um produto',
                     startUrl: productsCreateUrl,
                     steps: [
@@ -318,7 +350,7 @@
                     ],
                 },
                 'produto-editar': {
-                    icon: '✏️',
+                    icon: 'pencil',
                     label: 'Editar um produto',
                     startUrl: productsIndexUrl,
                     steps: [
@@ -327,7 +359,7 @@
                     ],
                 },
                 'mesa-criar-qr': {
-                    icon: '🍽️',
+                    icon: 'qrcode',
                     label: 'Criar uma mesa e gerar QR Code',
                     startUrl: tablesCreateUrl,
                     steps: [
@@ -336,7 +368,7 @@
                     ],
                 },
                 'motorista-convidar': {
-                    icon: '🚚',
+                    icon: 'truck',
                     label: 'Cadastrar motorista',
                     startUrl: driversIndexUrl,
                     steps: [
@@ -344,7 +376,7 @@
                     ],
                 },
                 'cliente-criar': {
-                    icon: '👤',
+                    icon: 'user',
                     label: 'Cadastrar um cliente',
                     startUrl: clientsCreateUrl,
                     steps: [
@@ -353,7 +385,7 @@
                     ],
                 },
                 'fiado-lancar': {
-                    icon: '💳',
+                    icon: 'credit-card',
                     label: 'Lançar um fiado',
                     startUrl: favoredCreateUrl,
                     steps: [
@@ -362,7 +394,7 @@
                     ],
                 },
                 'cupom-criar': {
-                    icon: '🏷️',
+                    icon: 'tag',
                     label: 'Cadastrar um cupom de desconto',
                     startUrl: couponsIndexUrl,
                     steps: [
@@ -371,7 +403,7 @@
                     ],
                 },
                 'taxa-entrega-criar': {
-                    icon: '🛵',
+                    icon: 'map-pin',
                     label: 'Configurar taxa de entrega',
                     startUrl: deliveryFeeRangesIndexUrl,
                     steps: [
@@ -380,7 +412,7 @@
                     ],
                 },
                 'usuario-criar': {
-                    icon: '🔑',
+                    icon: 'key',
                     label: 'Cadastrar um usuário administrador',
                     startUrl: usersCreateUrl,
                     steps: [
@@ -389,7 +421,7 @@
                     ],
                 },
                 'mesa-fechar': {
-                    icon: '🧾',
+                    icon: 'document-text',
                     label: 'Fechar uma mesa e registrar pagamento',
                     startUrl: tableSessionsIndexUrl,
                     steps: [
@@ -397,7 +429,7 @@
                     ],
                 },
                 'relatorio-vendas-ver': {
-                    icon: '📊',
+                    icon: 'chart-bar',
                     label: 'Ver relatório de vendas',
                     startUrl: salesReportUrl,
                     steps: [
@@ -406,7 +438,7 @@
                     ],
                 },
                 'fornecedor-criar': {
-                    icon: '🚚',
+                    icon: 'storefront',
                     label: 'Cadastrar um fornecedor',
                     startUrl: suppliersIndexUrl,
                     steps: [
@@ -415,7 +447,7 @@
                     ],
                 },
                 'troca-fornecedor-criar': {
-                    icon: '🔁',
+                    icon: 'arrow-path',
                     label: 'Registrar troca com fornecedor',
                     startUrl: supplierExchangesIndexUrl,
                     steps: [
@@ -424,7 +456,7 @@
                     ],
                 },
                 'reposicao-ver': {
-                    icon: '📋',
+                    icon: 'clipboard-list',
                     label: 'Ver sugestão de reposição',
                     startUrl: replenishmentSuggestionsUrl,
                     steps: [
@@ -432,7 +464,7 @@
                     ],
                 },
                 'pedido-fornecedor-gerar': {
-                    icon: '📦',
+                    icon: 'cart',
                     label: 'Gerar pedido ao fornecedor',
                     startUrl: replenishmentSuggestionsUrl,
                     steps: [
@@ -441,7 +473,7 @@
                     ],
                 },
                 'perda-registrar': {
-                    icon: '⚠️',
+                    icon: 'warning',
                     label: 'Registrar perda ou quebra',
                     startUrl: stockLossesIndexUrl,
                     steps: [
@@ -450,7 +482,7 @@
                     ],
                 },
                 'pedido-aprovar': {
-                    icon: '✅',
+                    icon: 'check-circle',
                     label: 'Aprovar um pedido',
                     realtime: true,
                     steps: [
@@ -458,7 +490,7 @@
                     ],
                 },
                 'mesa-entregar-item': {
-                    icon: '🔔',
+                    icon: 'bell',
                     label: 'Entregar item de uma mesa',
                     realtime: true,
                     steps: [
@@ -543,7 +575,7 @@
                         item.classList.remove('chg-enabled');
                     }
 
-                    item.innerHTML = '<span class="chg-flow-icon">' + flow.icon + '</span>'
+                    item.innerHTML = '<span class="chg-flow-icon">' + chgFlowIconSvg(flow.icon) + '</span>'
                         + '<span class="chg-flow-text"><span class="chg-flow-title">' + flow.label + '</span>'
                         + (hint ? '<div class="chg-flow-hint' + (hintReady ? ' chg-hint-ready' : '') + '">' + hint + '</div>' : '')
                         + '</span>';
