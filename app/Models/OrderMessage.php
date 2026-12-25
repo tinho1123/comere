@@ -2,14 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
 
 class OrderMessage extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     const SENDER_CLIENT = 'client';
 
@@ -29,20 +30,6 @@ class OrderMessage extends Model
     protected $casts = [
         'read_at' => 'datetime',
     ];
-
-    protected static function booted(): void
-    {
-        static::creating(function (OrderMessage $message) {
-            if (empty($message->uuid)) {
-                $message->uuid = (string) Str::uuid();
-            }
-        });
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function order(): BelongsTo
     {

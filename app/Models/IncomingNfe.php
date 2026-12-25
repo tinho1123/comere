@@ -2,15 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
 
 /**
  * NF-e de compra emitida contra o CNPJ da loja, obtida na SEFAZ.
  */
 class IncomingNfe extends Model
 {
+    use HasUuid;
+
     /** Só o resumo (achada na sincronização); o XML ainda não foi pedido. */
     public const STATUS_SUMMARY = 'summary';
 
@@ -51,13 +53,6 @@ class IncomingNfe extends Model
         'next_attempt_at' => 'datetime',
     ];
 
-    protected static function booted(): void
-    {
-        static::creating(function (IncomingNfe $nfe) {
-            $nfe->uuid ??= (string) Str::uuid();
-        });
-    }
-
     public static function statusLabels(): array
     {
         return [
@@ -68,11 +63,6 @@ class IncomingNfe extends Model
             self::STATUS_UNAVAILABLE => 'Indisponível',
             self::STATUS_CANCELLED => 'Cancelada pelo fornecedor',
         ];
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
     }
 
     public function company(): BelongsTo

@@ -2,29 +2,21 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
 
 class SupplierOrder extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     const STATUS_PENDING = 'pending';
 
     const STATUS_RECEIVED = 'received';
 
     const STATUS_CANCELLED = 'cancelled';
-
-    protected static function booted()
-    {
-        static::creating(function (SupplierOrder $order) {
-            if (! $order->uuid) {
-                $order->uuid = (string) Str::uuid();
-            }
-        });
-    }
 
     protected $fillable = [
         'uuid',
@@ -47,11 +39,6 @@ class SupplierOrder extends Model
         'expected_delivery_at' => 'date',
         'received_at' => 'datetime',
     ];
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function company(): BelongsTo
     {

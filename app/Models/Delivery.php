@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,7 @@ use Illuminate\Support\Str;
 class Delivery extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     const STATUS_DISPATCHED = 'dispatched';
 
@@ -64,9 +66,6 @@ class Delivery extends Model
     protected static function booted(): void
     {
         static::creating(function (Delivery $delivery) {
-            if (empty($delivery->uuid)) {
-                $delivery->uuid = (string) Str::uuid();
-            }
             if (empty($delivery->tracking_token)) {
                 $delivery->tracking_token = Str::random(40);
             }
@@ -106,11 +105,6 @@ class Delivery extends Model
         }
 
         return self::FAILURE_REASONS[$this->failure_reason] ?? $this->failure_reason;
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
     }
 
     public function company(): BelongsTo

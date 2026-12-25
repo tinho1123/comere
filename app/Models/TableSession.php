@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use Illuminate\Support\Str;
 class TableSession extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     protected $fillable = [
         'uuid',
@@ -37,11 +39,6 @@ class TableSession extends Model
         'opened_at' => 'datetime',
         'closed_at' => 'datetime',
     ];
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function company(): BelongsTo
     {

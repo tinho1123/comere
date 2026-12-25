@@ -2,14 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
 
 class DeliveryFeedback extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     protected $table = 'delivery_feedbacks';
 
@@ -24,20 +25,6 @@ class DeliveryFeedback extends Model
         'driver_id',
         'rating',
     ];
-
-    protected static function booted(): void
-    {
-        static::creating(function (DeliveryFeedback $feedback) {
-            if (empty($feedback->uuid)) {
-                $feedback->uuid = (string) Str::uuid();
-            }
-        });
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function company(): BelongsTo
     {

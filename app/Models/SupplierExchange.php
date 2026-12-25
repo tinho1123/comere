@@ -2,14 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
 
 class SupplierExchange extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     const STATUS_PENDING = 'pending';
 
@@ -18,15 +19,6 @@ class SupplierExchange extends Model
     const STATUS_EXCHANGED = 'exchanged';
 
     const STATUS_REFUSED = 'refused';
-
-    protected static function booted()
-    {
-        static::creating(function (SupplierExchange $exchange) {
-            if (! $exchange->uuid) {
-                $exchange->uuid = (string) Str::uuid();
-            }
-        });
-    }
 
     protected $fillable = [
         'uuid',
@@ -43,11 +35,6 @@ class SupplierExchange extends Model
         'quantity' => 'integer',
         'resolved_at' => 'datetime',
     ];
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function company(): BelongsTo
     {

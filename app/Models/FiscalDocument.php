@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
 
 class FiscalDocument extends Model
 {
+    use HasUuid;
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_AUTHORIZED = 'authorized';
@@ -38,13 +40,6 @@ class FiscalDocument extends Model
         'cancelled_at' => 'datetime',
     ];
 
-    protected static function booted(): void
-    {
-        static::creating(function (FiscalDocument $doc) {
-            $doc->uuid ??= (string) Str::uuid();
-        });
-    }
-
     public static function statusLabels(): array
     {
         return [
@@ -54,11 +49,6 @@ class FiscalDocument extends Model
             self::STATUS_REJECTED => 'Rejeitada',
             self::STATUS_CANCELLED => 'Cancelada',
         ];
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
     }
 
     public function company(): BelongsTo
