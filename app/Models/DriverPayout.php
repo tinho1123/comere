@@ -2,15 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Str;
 
 class DriverPayout extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     const METHOD_PIX = 'pix';
 
@@ -33,15 +34,6 @@ class DriverPayout extends Model
         'paid_at' => 'datetime',
     ];
 
-    protected static function booted(): void
-    {
-        static::creating(function (DriverPayout $payout) {
-            if (empty($payout->uuid)) {
-                $payout->uuid = (string) Str::uuid();
-            }
-        });
-    }
-
     public static function methodOptions(): array
     {
         return [
@@ -54,11 +46,6 @@ class DriverPayout extends Model
     public function methodLabel(): string
     {
         return self::methodOptions()[$this->method] ?? $this->method;
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
     }
 
     public function company(): BelongsTo

@@ -9,7 +9,6 @@
     "license": "MIT",
     "require": {
         "php": "^8.2",
-        "bilalbaraz/supabase-laravel": "^0.1.2",
         "filament/filament": "^4.0",
         "guzzlehttp/guzzle": "^7.2",
         "inertiajs/inertia-laravel": "^2.0",
@@ -17,7 +16,6 @@
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.8",
         "minishlink/web-push": "^10.0",
-        "stripe/stripe-php": "^10.0",
         "nfephp-org/sped-nfe": "^5.2",
         "justinrainbow/json-schema": "^5.2"
     },

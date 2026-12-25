@@ -2,10 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Str;
 
 /**
  * Turno de caixa do PDV: abre com um troco inicial, acumula as vendas e
@@ -13,6 +13,8 @@ use Illuminate\Support\Str;
  */
 class CashRegisterSession extends Model
 {
+    use HasUuid;
+
     public const STATUS_OPEN = 'open';
 
     public const STATUS_CLOSED = 'closed';
@@ -51,14 +53,8 @@ class CashRegisterSession extends Model
     protected static function booted(): void
     {
         static::creating(function (CashRegisterSession $session) {
-            $session->uuid ??= (string) Str::uuid();
             $session->opened_at ??= now();
         });
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
     }
 
     public function company(): BelongsTo

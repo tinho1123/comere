@@ -2,32 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Str;
 
 class CompanyType extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     protected $fillable = ['uuid', 'name', 'icon'];
-
-    protected static function boot(): void
-    {
-        parent::boot();
-
-        static::creating(function (CompanyType $model) {
-            if (empty($model->uuid)) {
-                $model->uuid = Str::uuid();
-            }
-        });
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function companies(): HasMany
     {

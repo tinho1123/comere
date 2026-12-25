@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
 
 class OrderPayment extends Model
 {
+    use HasUuid;
+
     protected $fillable = ['uuid', 'company_id', 'order_id', 'method', 'amount', 'card_brand', 'nsu', 'authorization_code', 'pix_txid'];
 
     /** Bandeiras (código tBand da NF-e). */
@@ -26,18 +28,6 @@ class OrderPayment extends Model
     }
 
     protected $casts = ['amount' => 'decimal:2'];
-
-    protected static function booted(): void
-    {
-        static::creating(function (OrderPayment $payment) {
-            $payment->uuid ??= (string) Str::uuid();
-        });
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     /** Loja dona do pagamento. O Filament usa esta relação para filtrar pela loja aberta. */
     public function company(): BelongsTo

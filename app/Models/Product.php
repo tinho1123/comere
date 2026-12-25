@@ -3,26 +3,21 @@
 namespace App\Models;
 
 use App\Casts\Quantity;
+use App\Models\Concerns\HasUuid;
 use App\Rules\Barcode;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class Product extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     protected static function booted()
     {
-        static::creating(function ($product) {
-            if (! $product->uuid) {
-                $product->uuid = (string) Str::uuid();
-            }
-        });
-
         static::saving(function ($product) {
             $product->barcode = Barcode::normalize($product->barcode);
         });
@@ -248,10 +243,5 @@ class Product extends Model
     public function transactions(): HasMany
     {
         return $this->hasMany(Transaction::class);
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
     }
 }

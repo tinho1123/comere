@@ -2,14 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
 
 class Transaction extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     protected static function boot()
     {
@@ -22,9 +23,6 @@ class Transaction extends Model
                 if ($user instanceof User) {
                     $transaction->company_id = $user->companies->first()->id;
                 }
-            }
-            if (! $transaction->uuid) {
-                $transaction->uuid = Str::uuid();
             }
         });
     }
@@ -70,10 +68,5 @@ class Transaction extends Model
     public function fee(): BelongsTo
     {
         return $this->belongsTo(Fee::class);
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
     }
 }

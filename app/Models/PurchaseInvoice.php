@@ -2,10 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Str;
 
 /**
  * Nota fiscal de compra (NF-e do fornecedor) importada pelo XML.
@@ -13,6 +13,8 @@ use Illuminate\Support\Str;
  */
 class PurchaseInvoice extends Model
 {
+    use HasUuid;
+
     public const STATUS_DRAFT = 'draft';
 
     public const STATUS_CONFIRMED = 'confirmed';
@@ -33,18 +35,6 @@ class PurchaseInvoice extends Model
         'products_amount' => 'decimal:2',
         'total_amount' => 'decimal:2',
     ];
-
-    protected static function booted(): void
-    {
-        static::creating(function (PurchaseInvoice $invoice) {
-            $invoice->uuid ??= (string) Str::uuid();
-        });
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function company(): BelongsTo
     {

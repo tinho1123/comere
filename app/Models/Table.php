@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Table extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     protected $table = 'tables';
 
@@ -26,11 +28,6 @@ class Table extends Model
         'is_active' => 'boolean',
         'seats' => 'integer',
     ];
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function company(): BelongsTo
     {

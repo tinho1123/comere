@@ -3,24 +3,19 @@
 namespace App\Models;
 
 use App\Casts\Quantity;
+use App\Models\Concerns\HasUuid;
 use App\Services\Stock\StockBatchService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
 
 class StockLoss extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     protected static function booted()
     {
-        static::creating(function (StockLoss $loss) {
-            if (! $loss->uuid) {
-                $loss->uuid = (string) Str::uuid();
-            }
-        });
-
         static::created(function (StockLoss $loss) {
             $loss->product()->decrement('quantity', $loss->quantity);
 
@@ -56,11 +51,6 @@ class StockLoss extends Model
     protected $casts = [
         'quantity' => Quantity::class,
     ];
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function company(): BelongsTo
     {

@@ -2,15 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as AuthenticatableUser;
-use Illuminate\Support\Str;
 
 class Driver extends AuthenticatableUser
 {
     use HasFactory;
+    use HasUuid;
 
     const VEHICLE_MOTOBOY = 'motoboy';
 
@@ -51,20 +52,6 @@ class Driver extends AuthenticatableUser
         'last_location_at' => 'datetime',
         'locked_until' => 'datetime',
     ];
-
-    protected static function booted(): void
-    {
-        static::creating(function (Driver $driver) {
-            if (empty($driver->uuid)) {
-                $driver->uuid = (string) Str::uuid();
-            }
-        });
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     /**
      * Empresas vinculadas a este motorista, com o status do vínculo

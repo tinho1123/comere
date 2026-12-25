@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use App\Notifications\ClientResetPasswordNotification;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasTenants;
@@ -20,6 +21,7 @@ class Client extends AuthenticatableUser implements CanResetPasswordContract, Fi
 {
     use CanResetPassword;
     use HasFactory;
+    use HasUuid;
     use Notifiable;
 
     protected $fillable = [
@@ -53,11 +55,6 @@ class Client extends AuthenticatableUser implements CanResetPasswordContract, Fi
         'locked_until' => 'datetime',
         'preferences' => 'array',
     ];
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function sendPasswordResetNotification($token)
     {

@@ -2,16 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Str;
 
 class Supplier extends Model
 {
     use HasFactory;
+    use HasUuid;
 
     const FREQUENCY_WEEKLY = 'weekly';
 
@@ -20,10 +21,6 @@ class Supplier extends Model
     protected static function booted()
     {
         static::creating(function (Supplier $supplier) {
-            if (! $supplier->uuid) {
-                $supplier->uuid = (string) Str::uuid();
-            }
-
             if (! $supplier->next_visit_at && $supplier->last_visit_at) {
                 $supplier->next_visit_at = $supplier->calculateNextVisit();
             }
@@ -52,11 +49,6 @@ class Supplier extends Model
         'next_visit_overridden' => 'boolean',
         'lead_time_days' => 'integer',
     ];
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function company(): BelongsTo
     {

@@ -3,17 +3,19 @@
 namespace App\Models;
 
 use App\Casts\Quantity;
+use App\Models\Concerns\HasUuid;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Str;
 
 /**
  * Lote de um produto com validade. quantity = o que ainda resta dele.
  */
 class StockBatch extends Model
 {
+    use HasUuid;
+
     protected $fillable = [
         'uuid', 'company_id', 'product_id', 'purchase_invoice_item_id', 'batch_code', 'expires_at',
         'quantity_initial', 'quantity', 'unit_cost',
@@ -25,18 +27,6 @@ class StockBatch extends Model
         'quantity' => Quantity::class,
         'unit_cost' => 'decimal:4',
     ];
-
-    protected static function booted(): void
-    {
-        static::creating(function (StockBatch $batch) {
-            $batch->uuid ??= (string) Str::uuid();
-        });
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function company(): BelongsTo
     {

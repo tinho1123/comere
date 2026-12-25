@@ -2,13 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUuid;
 use App\Support\Permission;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Perfil de acesso criado pela loja (RBAC): o que os funcionários com este
@@ -16,19 +16,9 @@ use Illuminate\Support\Str;
  */
 class StoreRole extends Model
 {
+    use HasUuid;
+
     protected $fillable = ['uuid', 'company_id', 'name', 'description'];
-
-    protected static function booted(): void
-    {
-        static::creating(function (StoreRole $role) {
-            $role->uuid ??= (string) Str::uuid();
-        });
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'uuid';
-    }
 
     public function company(): BelongsTo
     {
