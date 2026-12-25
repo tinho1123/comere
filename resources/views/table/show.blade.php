@@ -203,7 +203,11 @@
             {{-- Mesa livre — abrir sessão --}}
             <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
                 <div class="text-center mb-5">
-                    <div class="text-4xl mb-2">🪑</div>
+                    <div class="w-14 h-14 mx-auto mb-3 rounded-full bg-indigo-50 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" class="w-7 h-7 stroke-indigo-500">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7h18M3 7v2m18-2v2M5 9v8m14-8v8M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2" />
+                        </svg>
+                    </div>
                     <h2 class="font-semibold text-gray-800">Mesa disponível</h2>
                     <p class="text-sm text-gray-400 mt-1">Informe seu apelido para abrir a mesa e fazer pedidos.</p>
                 </div>
