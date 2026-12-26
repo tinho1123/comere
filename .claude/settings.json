@@ -1,0 +1,38 @@
+{
+  "model": "opusplan",
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Edit(.env)",
+      "Write(.env)",
+      "Read(.env.local)",
+      "Edit(.env.local)",
+      "Write(.env.local)",
+      "Read(.env.production)",
+      "Edit(.env.production)",
+      "Write(.env.production)",
+      "Read(.env.staging)",
+      "Edit(.env.staging)",
+      "Write(.env.staging)",
+      "Read(.env.testing)",
+      "Edit(.env.testing)",
+      "Write(.env.testing)",
+      "Read(.env.backup)",
+      "Edit(.env.backup)",
+      "Write(.env.backup)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "php .claude/hooks/pint-on-edit.php || exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}
