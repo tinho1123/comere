@@ -3,7 +3,22 @@
     "deny": [
       "Read(.env)",
       "Edit(.env)",
-      "Write(.env)"
+      "Write(.env)",
+      "Read(.env.local)",
+      "Edit(.env.local)",
+      "Write(.env.local)",
+      "Read(.env.production)",
+      "Edit(.env.production)",
+      "Write(.env.production)",
+      "Read(.env.staging)",
+      "Edit(.env.staging)",
+      "Write(.env.staging)",
+      "Read(.env.testing)",
+      "Edit(.env.testing)",
+      "Write(.env.testing)",
+      "Read(.env.backup)",
+      "Edit(.env.backup)",
+      "Write(.env.backup)"
     ]
   },
   "hooks": {
