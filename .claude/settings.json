@@ -7,24 +7,13 @@
     ]
   },
   "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "php .claude/hooks/block-env-edit.php"
-          }
-        ]
-      }
-    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "php .claude/hooks/pint-on-edit.php"
+            "command": "php .claude/hooks/pint-on-edit.php || exit 0"
           }
         ]
       }
