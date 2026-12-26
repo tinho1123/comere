@@ -122,7 +122,9 @@ class PosSaleService
             [$applied, $received, $change] = $this->resolvePayments($tenders, $total);
 
             $order = Order::create([
-                'uuid' => (string) Str::uuid(),
+                // O caixa manda o identificador da venda: se a mesma venda chegar de novo
+                // (queda de conexão na hora de finalizar), o banco recusa a duplicata.
+                'uuid' => $data['sale_uuid'] ?? (string) Str::uuid(),
                 'company_id' => $company->id,
                 'cash_register_session_id' => $register?->id,
                 'client_id' => $client?->id,

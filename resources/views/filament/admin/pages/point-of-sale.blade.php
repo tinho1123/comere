@@ -19,6 +19,8 @@
         ],
         // Quem só tem o caixa (nenhuma tela do painel) sai do sistema pelo "7 Sair".
         'exitLogout' => ! auth()->user()->hasPanelAccessIn($tenant),
+        // Venda em andamento guardada no navegador (sobrevive a recarregar a página), por loja e pessoa.
+        'draftKey' => 'comere_pos_draft_'.$tenant->uuid.'_'.auth()->id(),
         'logoutUrl' => filament()->getLogoutUrl(),
     ];
 @endphp
@@ -187,15 +189,81 @@
                 _pinThen: null,
                 _pinBack: 'sale',
                 _pinWhy: '',
+                // Quedas curtas de conexão (troca para o 4G, roteador reiniciando).
+                online: true,
+                saleUuid: null,
+                pendingConfirm: false,
+                _ping: null,
+                _known: {},
 
                 async init() {
                     setInterval(() => this.now = new Date(), 15000);
                     window.addEventListener('keydown', (e) => this.onKey(e), true);
                     window.addEventListener('beforeunload', (e) => { if (this.activeLines.length) { e.preventDefault(); e.returnValue = ''; } });
                     document.addEventListener('mouseup', () => setTimeout(() => this.focus(), 0));
+                    window.addEventListener('offline', () => this.lostConnection());
+                    window.addEventListener('online', () => this.checkConnection());
                     await this.loadState();
+                    this.restoreDraft();
+                    // Guarda a venda em andamento a cada mudança.
+                    Alpine.effect(() => this.saveDraft());
                     this.loading = false;
                     this.focus();
+                },
+
+                // ---------- quedas de conexão ----------
+                newUuid() {
+                    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+                    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+                        const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+                    });
+                },
+                saveDraft() {
+                    const draft = {
+                        lines: this.lines, seq: this.seq, discount: this.discount, client: this.client, clientName: this.clientName,
+                        cpf: this.cpf, payments: this.payments, saleUuid: this.saleUuid, pendingConfirm: this.pendingConfirm, savedAt: Date.now(),
+                    };
+                    try {
+                        if (!draft.lines.length && !draft.pendingConfirm) localStorage.removeItem(this.config.draftKey);
+                        else localStorage.setItem(this.config.draftKey, JSON.stringify(draft));
+                    } catch (e) {}
+                },
+                restoreDraft() {
+                    let draft = null;
+                    try { draft = JSON.parse(localStorage.getItem(this.config.draftKey) || 'null'); } catch (e) {}
+                    // Venda esquecida de outro dia não volta.
+                    if (!draft || !draft.lines || !draft.lines.length || Date.now() - (draft.savedAt || 0) > 12 * 3600 * 1000) return;
+                    Object.assign(this, {
+                        lines: draft.lines, seq: draft.seq || draft.lines.length, discount: draft.discount || 0, client: draft.client || null,
+                        clientName: draft.clientName || '', cpf: draft.cpf || null, payments: draft.payments || [],
+                        saleUuid: draft.saleUuid || null, pendingConfirm: !!draft.pendingConfirm,
+                    });
+                    if (this.pendingConfirm) {
+                        this.mode = 'pay';
+                        this.say('A última venda pode já ter sido registrada antes da página fechar. Aperte Enter para conferir e concluir.', 'err');
+                    } else {
+                        this.say('Venda em andamento recuperada (' + this.activeLines.length + ' itens).', 'info');
+                    }
+                },
+                knownProduct(code) {
+                    if (this._known[code]) return this._known[code];
+                    const l = this.lines.find(x => !x.label && x.barcode === code);
+                    return l ? { uuid: l.uuid, name: l.name, barcode: l.barcode, unit_type: l.unit_type, price: l.price, favored_price: l.favored_price, stock: l.stock } : null;
+                },
+                lostConnection() {
+                    if (this.online) this.say('Sem conexão com o servidor. A venda continua na tela; tente de novo em instantes.', 'err');
+                    this.online = false;
+                    if (!this._ping) this._ping = setInterval(() => this.checkConnection(), 5000);
+                },
+                async checkConnection() {
+                    try {
+                        await fetch(this.config.urls.state, { credentials: 'same-origin', headers: { 'Accept': 'application/json' }, cache: 'no-store' });
+                        clearInterval(this._ping); this._ping = null;
+                        if (!this.online) {
+                            this.online = true;
+                            this.say(this.pendingConfirm ? 'Conexão de volta. Aperte Enter para concluir a venda.' : 'Conexão de volta.', 'ok');
+                        }
+                    } catch (e) { this.online = false; }
                 },
 
                 // ---------- utilidades ----------
@@ -219,7 +287,15 @@
                     } catch (e) {}
                 },
                 async request(url, options = {}) {
-                    const res = await fetch(url, { credentials: 'same-origin', ...options, headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': this.config.csrf } });
+                    let res;
+                    try {
+                        res = await fetch(url, { credentials: 'same-origin', ...options, headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': this.config.csrf } });
+                    } catch (e) {
+                        // Nem chegou ao servidor (ou a resposta se perdeu no caminho).
+                        this.lostConnection();
+                        const err = new Error('Sem conexão com o servidor.'); err.network = true; throw err;
+                    }
+                    if (!this.online) { this.online = true; clearInterval(this._ping); this._ping = null; }
                     const body = await res.json().catch(() => ({}));
                     if (!res.ok) {
                         const first = body.errors ? (body.errors.manager_pin || Object.values(body.errors)[0]) : null;
@@ -261,6 +337,7 @@
 
                 // ---------- o que a linha de comando está pedindo ----------
                 get prompt() {
+                    if (this.pendingConfirm) return 'Venda enviada — confirmando';
                     return {
                         open: 'Troco inicial para abrir o caixa',
                         sale: 'Código do produto  ·  quantidade*código',
@@ -286,6 +363,7 @@
                     }[this.mode];
                 },
                 get hint() {
+                    if (this.pendingConfirm) return (this.online ? 'Conexão de volta' : 'Aguardando a conexão voltar') + '  ·  Enter confere e conclui a venda';
                     return {
                         open: 'Digite o valor e Enter',
                         sale: this.activeLines.length ? 'F10 ou + vai para o pagamento  ·  F4 ou − cancela item  ·  F1 ajuda' : 'Bipe o produto  ·  3*código lança 3 unidades  ·  F1 ajuda',
@@ -311,6 +389,7 @@
                     }[this.mode];
                 },
                 get placeholder() {
+                    if (this.pendingConfirm) return 'Enter para concluir';
                     if (this.mode === 'payAmount') return this.money(Math.max(this.remaining, 0));
                     if (this.mode === 'confirmCancel') return 'Enter = SIM  ·  Esc = NÃO';
                     if (this.mode === 'menu') return '1 a 8';
@@ -341,6 +420,17 @@
                 onKey(e) {
                     if (this.loading) return;
                     const k = e.key;
+
+                    // Venda enviada sem resposta: pode já estar gravada. Nada muda nela até confirmar.
+                    if (this.pendingConfirm && !this.overlay) {
+                        if (['Shift', 'Control', 'Alt', 'Meta'].includes(k)) return;
+                        e.preventDefault();
+                        if (this.busy) return;
+                        if (k === 'Enter') { this.finish(); return; }
+                        this.beep(false);
+                        this.say('A venda foi enviada e a resposta não chegou: ela pode já estar registrada. Aperte Enter para conferir e concluir.', 'err');
+                        return;
+                    }
 
                     if (this.overlay) {
                         e.preventDefault();
@@ -516,10 +606,20 @@
                         const res = await this.request(this.config.urls.products + '?q=' + encodeURIComponent(code));
                         const exact = res.exact ? res.data[0] : (res.data.length === 1 ? res.data[0] : null);
                         if (exact && exact.scale) { this.addLine(exact, exact.scale.quantity, exact.scale); return; }
-                        if (exact) { this.addLine(exact, qty); return; }
+                        if (exact) { this._known[code] = exact; this.addLine(exact, qty); return; }
                         if (res.data.length > 1) { this._qty = qty; this.mode = 'search'; this.input = code; this.results = res.data; this.active = 0; this.say('Mais de um produto encontrado: escolha com ↑ ↓ e Enter.', 'info'); return; }
                         this.beep(false); this.say('Produto não encontrado: ' + code, 'err');
-                    } catch (e) { this.beep(false); this.say(e.message, 'err'); }
+                    } catch (e) {
+                        // Sem conexão: produto já bipado (nesta página ou já na venda) entra com o preço da última consulta.
+                        const known = e.network ? this.knownProduct(code) : null;
+                        if (known) {
+                            this.addLine(known, qty);
+                            this.say('Sem conexão: "' + known.name + '" entrou com o preço da última consulta.', 'info');
+                            return;
+                        }
+                        this.beep(false);
+                        this.say(e.network ? 'Sem conexão: não consegui buscar ' + code + '. Bipe de novo em instantes.' : e.message, 'err');
+                    }
                 },
 
                 addLine(p, qty, scale = null) {
@@ -667,7 +767,9 @@
                 },
 
                 async finish(pin = null) {
-                    this.busy = true; this.say('Registrando a venda…', 'info');
+                    this.busy = true; this.say(this.pendingConfirm ? 'Conferindo a venda…' : 'Registrando a venda…', 'info');
+                    // Mesmo identificador em todas as tentativas desta venda: o servidor não grava duas vezes.
+                    this.saleUuid = this.saleUuid || this.newUuid();
                     try {
                         const items = {};
                         const labels = [];
@@ -683,7 +785,9 @@
                             client_name: !this.client && this.clientName ? this.clientName : null,
                             cpf: this.cpf,
                             manager_pin: pin || this.discountPin || null,
+                            sale_uuid: this.saleUuid,
                         };
+                        this.pendingConfirm = true;
                         const { data } = await this.request(this.config.urls.sell, { method: 'POST', body: JSON.stringify(payload) });
                         this.register = data.register; this.lastSale = data.order;
                         this.reset();
@@ -695,9 +799,18 @@
                         } else {
                             this.say('Venda #' + data.order.number + ' registrada.' + (data.fiscal ? ' ' + data.fiscal.message : '') + ' Caixa livre.', 'ok');
                         }
+                        if (data.replayed) this.say('A venda #' + data.order.number + ' já tinha sido registrada antes da queda de conexão. Não foi lançada de novo.', 'info');
                         if (this.settings.auto_print_receipt) this.reprint();
                     } catch (e) {
                         this.beep(false);
+                        if (e.network) {
+                            // Pode ter gravado sem a resposta chegar: segura a venda como está e tenta de novo.
+                            this.mode = 'pay';
+                            this.say('Sem conexão ao concluir. A venda está guardada; quando a conexão voltar, aperte Enter para concluir.', 'err');
+                            return;
+                        }
+                        // O servidor respondeu com erro: nada foi gravado.
+                        this.pendingConfirm = false;
                         if (e.needsPin) { this.busy = false; this.askPin(e.message, (p) => this.finish(p), 'pay'); return; }
                         this.say(e.message, 'err');
                         this.payments = []; this.payMethod = null; this.mode = 'pay'; this.input = '';
@@ -705,6 +818,7 @@
                 },
 
                 reset() {
+                    this.saleUuid = null; this.pendingConfirm = false;
                     this.lines = []; this.seq = 0; this.discount = 0; this.discountPin = null; this.client = null; this.clientName = ''; this.cpf = null;
                     this.payments = []; this.payMethod = null; this.go('sale');
                 },
@@ -827,6 +941,7 @@
             </div>
             <div class="pos-spacer"></div>
             <div class="pos-status pay" x-show="fiscal.active && fiscal.environment == 2" title="NFC-e em homologação: notas sem valor fiscal">NFC-e TESTE</div>
+            <div class="pos-status closed" x-show="!online" x-cloak title="O caixa não alcança o servidor. A venda em andamento fica guardada.">SEM CONEXÃO</div>
             <div class="pos-status closed" x-show="fiscal.pending > 0" x-text="fiscal.pending + ' NFC-e PENDENTE' + (fiscal.pending > 1 ? 'S' : '')"></div>
             <div class="pos-status" :class="status[1]" x-text="status[0]"></div>
             <div class="pos-meta" x-show="register">

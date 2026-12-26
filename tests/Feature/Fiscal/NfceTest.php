@@ -15,6 +15,7 @@ use App\Services\Fiscal\NfceService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use NFePHP\Common\Soap\SoapInterface;
 use PHPUnit\Framework\Attributes\Test;
@@ -144,6 +145,26 @@ class NfceTest extends TestCase
             ->assertSee('SEM VALOR FISCAL')
             ->assertSee('529.982.247-25')
             ->assertSee('<svg', false);
+    }
+
+    #[Test]
+    public function a_resent_sale_does_not_issue_a_second_note(): void
+    {
+        $this->configure();
+        $product = $this->product();
+        $uuid = (string) Str::uuid();
+
+        $first = $this->sell($product, ['sale_uuid' => $uuid])->assertCreated();
+        $again = $this->actingAs($this->user)->postJson($this->url('sell'), [
+            'items' => [['product' => $product->uuid, 'quantity' => 2]],
+            'payments' => [['method' => 'cash', 'amount' => 60]],
+            'sale_uuid' => $uuid,
+        ])->assertOk();
+
+        $again->assertJsonPath('data.replayed', true)
+            ->assertJsonPath('data.fiscal.status', FiscalDocument::STATUS_AUTHORIZED)
+            ->assertJsonPath('data.order.receipt_url', $first->json('data.order.receipt_url'));
+        $this->assertSame(1, FiscalDocument::count());
     }
 
     #[Test]

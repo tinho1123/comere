@@ -117,6 +117,17 @@ Cada loja monta os próprios perfis. Nenhum perfil vem pronto.
 
 **Para desenvolver:** toda tela nova do painel admin usa o trait `App\Filament\Concerns\RequiresPermission`. Uma regra extra da tela vai em `canAccessScreen()`. O teste `StoreRbacTest::every_panel_screen_is_in_the_catalog_and_checks_its_permission` falha se alguma tela ficar sem. Rota fora do painel que mostra dados da loja confere com `$user->canAccessScreen($company, Tela::class)`.
 
+## Quedas curtas de conexão no caixa
+
+A loja usa internet reserva 4G. Na troca de conexão o caixa fica alguns segundos sem servidor, e o PDV foi preparado para isso:
+
+- **Venda em andamento guardada no navegador** (`localStorage`, por loja e por pessoa): itens, desconto, cliente e pagamentos. Se a página recarregar ou fechar, a venda volta. Venda guardada há mais de 12 horas é descartada.
+- **Venda sem duplicar:** cada venda leva um `sale_uuid` gerado pelo caixa, que vira o `uuid` do pedido. Se a resposta da finalização se perder, o caixa trava a venda como está ("Venda enviada — confirmando") e, com Enter, reenvia o mesmo `sale_uuid`. Se a venda já estava gravada, o servidor devolve a mesma venda (`replayed: true`) sem baixar estoque de novo nem emitir outra NFC-e. Se a primeira tentativa caiu antes da nota, ela é emitida nesse momento. Identificador de venda de outra loja é recusado.
+- **Indicador "SEM CONEXÃO"** no topo, com tentativa de reconexão a cada 5 s.
+- **Bipar sem conexão:** um produto já bipado nesta página, ou que já está na venda, entra com o preço da última consulta. Um produto novo pede para bipar de novo quando a conexão voltar.
+
+Isto **não** é um caixa offline: sem servidor, ele não busca produtos novos nem finaliza a venda, e a NFC-e precisa do servidor.
+
 ## Alerta de NFC-e com problema
 
 A nota em contingência (ou na fila) é transmitida sozinha a cada 5 minutos, e a SEFAZ exige a transmissão em até **24 h** da venda. Nota rejeitada significa venda sem documento fiscal válido. `App\Services\Fiscal\FiscalAlerts` avisa a loja assim:
